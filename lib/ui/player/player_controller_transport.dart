@@ -163,8 +163,14 @@ extension PlayerControllerTransport on PlayerController {
   /// the user queued up; another entry can be started from the queue panel.
   Future<void> closePlayer() async {
     if (!_acceptsCommands || current == null) return;
+    // stop() advances the operation synchronously before waiting for the
+    // native engine. A newer play/open may start while that stop drains, so
+    // only dismiss the source if its operation still owns this close.
+    final stopOperation = _operation + 1;
     await stop();
-    if (!_acceptsCommands || _currentIndex < 0) return;
+    if (!_acceptsCommands || _operation != stopOperation || _currentIndex < 0) {
+      return;
+    }
     _operation++;
     _currentIndex = -1;
     _engineHasMedia = false;
@@ -530,12 +536,28 @@ extension PlayerControllerTransport on PlayerController {
     if (!_acceptsCommands) return;
     final target = value.normalized();
     if (_playbackSettings == target && _playbackSettingsError == null) return;
+    final previous = _playbackSettings;
     _playbackSettings = target;
     _playbackSettingsError = null;
     _playbackSettingsRevision++;
+    if (previous.upscalingMode != target.upscalingMode ||
+        previous.upscalingMethod != target.upscalingMethod ||
+        previous.upscalingIntensity != target.upscalingIntensity) {
+      _upscalingDropExtraSharpen = false;
+      _upscalingSteppedDown = false;
+      _upscalingPausedForPerformance = false;
+      _upscalingLastDropCount = null;
+    }
     _scheduleSave();
     _notifyIfOpen();
     await _applyPlaybackSettings(target);
+    if (previous.upscalingMode != target.upscalingMode ||
+        previous.upscalingMethod != target.upscalingMethod ||
+        previous.upscalingIntensity != target.upscalingIntensity ||
+        previous.qualityPreset != target.qualityPreset ||
+        previous.ramPreservation != target.ramPreservation) {
+      await _syncUpscaling();
+    }
   }
 
   Future<void> _applyPlaybackSettings(PlaybackSettings settings) async {

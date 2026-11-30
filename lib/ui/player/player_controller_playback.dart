@@ -45,6 +45,10 @@ extension PlayerControllerPlayback on PlayerController {
       source: entry.path,
     );
     _pendingOpen = pending;
+    _upscalingDropExtraSharpen = false;
+    _upscalingSteppedDown = false;
+    _upscalingPausedForPerformance = false;
+    _upscalingLastDropCount = null;
     _armLoadTimeout(pending);
     _metadata = MediaMetadata(title: entry.title, duration: entry.duration);
     _publishQueue();

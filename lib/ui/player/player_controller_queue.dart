@@ -79,6 +79,7 @@ extension PlayerControllerQueue on PlayerController {
     _removeQueueEntry(index);
     _removeNavigationEntry(removedEntry.id);
 
+    var shouldStop = false;
     if (_queue.isEmpty) {
       _cancelPendingOpen(reason: 'queue emptied');
       _markSourceDisplaced();
@@ -93,10 +94,7 @@ extension PlayerControllerQueue on PlayerController {
         clearNativeSource: true,
         sourceLoaded: false,
       );
-      _publishTransport();
-      _notifyIfOpen();
-      await _ignorePlaybackFailure(_playback.stop);
-      if (!_acceptsCommands) return;
+      shouldStop = true;
     } else if (removedCurrent || removedOpening) {
       final nextIndex = min(index, _queue.length - 1);
       _currentIndex = nextIndex;
@@ -116,10 +114,7 @@ extension PlayerControllerQueue on PlayerController {
         clearNativeSource: true,
         sourceLoaded: false,
       );
-      _publishTransport();
-      _notifyIfOpen();
-      await _ignorePlaybackFailure(_playback.stop);
-      if (!_acceptsCommands) return;
+      shouldStop = true;
     } else if (index < _currentIndex) {
       _currentIndex--;
     }
@@ -127,8 +122,10 @@ extension PlayerControllerQueue on PlayerController {
     // Queue-only edits keep the unfinished load of another item alive, so no
     // transition, no loading state and no engine command is touched here.
     _publishQueue();
+    if (shouldStop) _publishTransport();
     _scheduleSave();
     _notifyIfOpen();
+    if (shouldStop) await _ignorePlaybackFailure(_playback.stop);
   }
 
   /// Moves a queue entry to [newIndex], the destination Flutter's
@@ -169,17 +166,15 @@ extension PlayerControllerQueue on PlayerController {
   Future<void> undoRemove() async {
     final undo = _undo;
     if (!_acceptsCommands || undo == null || undo.entries.isEmpty) return;
+    final currentId = current?.id;
     final insertIndex = undo.index.clamp(0, _queue.length);
     _insertQueueEntries(insertIndex, undo.entries);
     if (shuffle) _prepareShuffleRemaining();
-    final restoredIndex = undo.previousCurrentId == null
-        ? -1
-        : (_queueIdToIndex[undo.previousCurrentId] ?? -1);
-    _currentIndex = restoredIndex >= 0
-        ? restoredIndex
-        : (_currentIndex >= 0 && insertIndex <= _currentIndex
-              ? _currentIndex + undo.entries.length
-              : _currentIndex);
+    final restoreId = undo.displacedActiveSource
+        ? undo.previousCurrentId
+        : currentId;
+    _currentIndex =
+        _queueIdToIndex[restoreId] ?? _queueIdToIndex[currentId] ?? -1;
     _undo = null;
 
     if (!undo.displacedActiveSource) {

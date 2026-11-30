@@ -1,3 +1,5 @@
+import 'upscaling_policy.dart';
+
 /// Fixed playback tuning presets understood by the bundled mpv engine.
 enum PlaybackQualityPreset { performance, balanced, quality }
 
@@ -19,6 +21,9 @@ class PlaybackSettings {
     this.qualityPreset = PlaybackQualityPreset.balanced,
     this.preferHardwareDecoding = true,
     this.ramPreservation = false,
+    this.upscalingMode = UpscalingMode.off,
+    this.upscalingMethod = UpscalingMethod.auto,
+    this.upscalingIntensity = 0.5,
     this.brightness = 0,
     this.contrast = 0,
     this.saturation = 0,
@@ -32,6 +37,9 @@ class PlaybackSettings {
   final PlaybackQualityPreset qualityPreset;
   final bool preferHardwareDecoding;
   final bool ramPreservation;
+  final UpscalingMode upscalingMode;
+  final UpscalingMethod upscalingMethod;
+  final double upscalingIntensity;
   final double brightness;
   final double contrast;
   final double saturation;
@@ -98,6 +106,9 @@ class PlaybackSettings {
     PlaybackQualityPreset? qualityPreset,
     bool? preferHardwareDecoding,
     bool? ramPreservation,
+    UpscalingMode? upscalingMode,
+    UpscalingMethod? upscalingMethod,
+    double? upscalingIntensity,
     double? brightness,
     double? contrast,
     double? saturation,
@@ -109,6 +120,9 @@ class PlaybackSettings {
     preferHardwareDecoding:
         preferHardwareDecoding ?? this.preferHardwareDecoding,
     ramPreservation: ramPreservation ?? this.ramPreservation,
+    upscalingMode: upscalingMode ?? this.upscalingMode,
+    upscalingMethod: upscalingMethod ?? this.upscalingMethod,
+    upscalingIntensity: upscalingIntensity ?? this.upscalingIntensity,
     brightness: brightness ?? this.brightness,
     contrast: contrast ?? this.contrast,
     saturation: saturation ?? this.saturation,
@@ -122,6 +136,9 @@ class PlaybackSettings {
     qualityPreset: qualityPreset,
     preferHardwareDecoding: preferHardwareDecoding,
     ramPreservation: ramPreservation,
+    upscalingMode: upscalingMode,
+    upscalingMethod: upscalingMethod,
+    upscalingIntensity: upscalingIntensity,
     brightness: brightness,
     contrast: contrast,
     saturation: saturation,
@@ -134,6 +151,9 @@ class PlaybackSettings {
     PlaybackQualityPreset qualityPreset = PlaybackQualityPreset.balanced,
     bool preferHardwareDecoding = true,
     bool ramPreservation = false,
+    UpscalingMode upscalingMode = UpscalingMode.off,
+    UpscalingMethod upscalingMethod = UpscalingMethod.auto,
+    double upscalingIntensity = 0.5,
     double brightness = 0,
     double contrast = 0,
     double saturation = 0,
@@ -144,6 +164,14 @@ class PlaybackSettings {
     qualityPreset: qualityPreset,
     preferHardwareDecoding: preferHardwareDecoding,
     ramPreservation: ramPreservation,
+    upscalingMode: upscalingMode,
+    upscalingMethod: upscalingMethod,
+    upscalingIntensity: _boundedOrDefault(
+      upscalingIntensity,
+      min: 0,
+      max: 1,
+      fallback: 0.5,
+    ),
     brightness: _bounded(brightness, min: -100, max: 100),
     contrast: _bounded(contrast, min: -100, max: 100),
     saturation: _bounded(saturation, min: -100, max: 100),
@@ -160,10 +188,26 @@ class PlaybackSettings {
       'quality' => PlaybackQualityPreset.quality,
       _ => PlaybackQualityPreset.balanced,
     };
+    final upscalingMode = switch (json['upscalingMode']) {
+      'auto' => UpscalingMode.auto,
+      'movies' => UpscalingMode.movies,
+      'anime' => UpscalingMode.anime,
+      _ => UpscalingMode.off,
+    };
+    final upscalingMethod = switch (json['upscalingMethod']) {
+      'fast' => UpscalingMethod.fast,
+      'balanced' => UpscalingMethod.balanced,
+      'detail' => UpscalingMethod.detail,
+      _ => UpscalingMethod.auto,
+    };
+    final rawIntensity = json['upscalingIntensity'];
     return PlaybackSettings.bounded(
       qualityPreset: preset,
       preferHardwareDecoding: json['preferHardwareDecoding'] != false,
       ramPreservation: json['ramPreservation'] == true,
+      upscalingMode: upscalingMode,
+      upscalingMethod: upscalingMethod,
+      upscalingIntensity: rawIntensity is num ? rawIntensity.toDouble() : 0.5,
       brightness: _readNumber(json['brightness']),
       contrast: _readNumber(json['contrast']),
       saturation: _readNumber(json['saturation']),
@@ -179,6 +223,9 @@ class PlaybackSettings {
       'qualityPreset': safe.qualityPreset.name,
       'preferHardwareDecoding': safe.preferHardwareDecoding,
       'ramPreservation': safe.ramPreservation,
+      'upscalingMode': safe.upscalingMode.name,
+      'upscalingMethod': safe.upscalingMethod.name,
+      'upscalingIntensity': safe.upscalingIntensity,
       'brightness': safe.brightness,
       'contrast': safe.contrast,
       'saturation': safe.saturation,
@@ -200,12 +247,25 @@ class PlaybackSettings {
     return value.clamp(min, max).toDouble();
   }
 
+  static double _boundedOrDefault(
+    double value, {
+    required double min,
+    required double max,
+    required double fallback,
+  }) {
+    if (!value.isFinite) return fallback;
+    return value.clamp(min, max).toDouble();
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PlaybackSettings &&
       other.qualityPreset == qualityPreset &&
       other.preferHardwareDecoding == preferHardwareDecoding &&
       other.ramPreservation == ramPreservation &&
+      other.upscalingMode == upscalingMode &&
+      other.upscalingMethod == upscalingMethod &&
+      other.upscalingIntensity == upscalingIntensity &&
       other.brightness == brightness &&
       other.contrast == contrast &&
       other.saturation == saturation &&
@@ -218,6 +278,9 @@ class PlaybackSettings {
     qualityPreset,
     preferHardwareDecoding,
     ramPreservation,
+    upscalingMode,
+    upscalingMethod,
+    upscalingIntensity,
     brightness,
     contrast,
     saturation,

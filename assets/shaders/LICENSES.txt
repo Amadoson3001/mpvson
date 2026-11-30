@@ -1,0 +1,21 @@
+Bundled real-time GLSL upscaling shaders and their upstream licenses:
+
+1. FSR.glsl
+   - Port of AMD FidelityFX Super Resolution 1.0 (EASU + RCAS) for mpv
+   - Author: agyild (https://gist.github.com/agyild/82219c545228d70c5604f865ce0b0ce5)
+   - License: MIT License (AMD FidelityFX Super Resolution)
+
+2. FSRCNNX_x2_8-0-4-1.glsl
+   - Fast Super-Resolution Convolutional Neural Network (FSRCNNX 8-0-4-1)
+   - Author: igv (https://github.com/igv/FSRCNN-TensorFlow)
+   - License: MIT License
+
+3. Anime4K_Upscale_CNN_x2_M.glsl, Anime4K_Restore_CNN_M.glsl & Anime4K_Clamp_Highlights.glsl
+   - Anime4K v4.x real-time CNN restoration and upscaling shaders
+   - Author: bloc97 (https://github.com/bloc97/Anime4K)
+   - License: MIT License
+
+4. CAS-scaled.glsl
+   - Port of AMD FidelityFX Contrast Adaptive Sharpening (CAS) for mpv
+   - Author: agyild (https://gist.github.com/agyild/bbb4e58298b2f86aa24da3032a0d2ee6)
+   - License: MIT License (AMD FidelityFX CAS)

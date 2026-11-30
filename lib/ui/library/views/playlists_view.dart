@@ -90,7 +90,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     if (cached != null && _previewMatches(cached.record, pl)) {
       return cached.future;
     }
-    final future = widget.repository.getPlaylistEntries(pl.id);
+    final future = widget.repository.getPlaylistEntries(pl.id, limit: 1);
     _previews[pl.id] = (record: pl, future: future);
     return future;
   }

@@ -135,8 +135,9 @@ class EmptyMediaLibraryRepository extends MediaLibraryRepository {
   ) async {}
   @override
   Future<List<PlaylistEntryRecord>> getPlaylistEntries(
-    String playlistId,
-  ) async => const [];
+    String playlistId, {
+    int? limit,
+  }) async => const [];
   @override
   Future<List<String>> getDistinctArtists({MediaKind? kind}) async => const [];
   @override

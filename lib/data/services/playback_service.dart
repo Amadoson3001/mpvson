@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -257,6 +258,15 @@ abstract interface class FrameStepCapability {
   Future<void> frameStep({required bool forward});
 }
 
+/// Optional GLSL upscaling shader management supported by native mpv playback.
+abstract interface class UpscalingShadersCapability {
+  Future<bool> applyUpscalingShaders(List<String> shaderPaths);
+  ({int? sourceWidth, int? sourceHeight, int? targetWidth, int? targetHeight})
+  get upscalingDimensions;
+  Stream<void> get upscalingDimensionsChanged;
+  Future<int?> readFrameDropCount();
+}
+
 /// Reports which requested mpv properties matched after the write completed.
 class PlaybackSettingsApplyResult {
   const PlaybackSettingsApplyResult({
@@ -283,7 +293,8 @@ class MediaKitPlaybackService
         PlaybackSettingsCapability,
         GraphicsSettingsCapability,
         VideoMemoryCapability,
-        FrameStepCapability {
+        FrameStepCapability,
+        UpscalingShadersCapability {
   MediaKitPlaybackService({
     Player? player,
     VideoController? videoController,
@@ -902,6 +913,9 @@ class MediaKitPlaybackService
   bool _limitDemuxerCache = GraphicsSettings.defaults.limitDemuxerCache;
   final StreamController<PlaybackSnapshot> _stateController =
       StreamController<PlaybackSnapshot>.broadcast(sync: true);
+  final StreamController<void> _upscalingDimensionsController =
+      StreamController<void>.broadcast();
+  List<String>? _appliedUpscalingShaders;
   late final SnapshotEmitter<PlaybackSnapshot> _emitter =
       SnapshotEmitter<PlaybackSnapshot>(_stateController);
   final List<StreamSubscription<Object?>> _subscriptions =
@@ -1248,6 +1262,9 @@ class MediaKitPlaybackService
     _lastAppliedWidth = targetWidth;
     _lastAppliedHeight = targetHeight;
     _forceControllerSize(width: targetWidth, height: targetHeight);
+    if (!_disposed && !_upscalingDimensionsController.isClosed) {
+      _upscalingDimensionsController.add(null);
+    }
   }
 
   void _forceControllerSize({required int? width, required int? height}) {
@@ -1426,6 +1443,11 @@ class MediaKitPlaybackService
 
       _activeEngineAttemptId = attemptId;
       _activeEngineBoundary = boundary;
+      if (_appliedUpscalingShaders != null &&
+          _appliedUpscalingShaders!.isNotEmpty) {
+        await applyUpscalingShaders(const <String>[]);
+      }
+      if (_disposed || _identity.boundaryCounter != boundary) return;
       _syncVideoDecoding(_videoOutputPolicy.visible);
       await _player.open(
         Media(targetUrl, httpHeaders: headers),
@@ -1624,6 +1646,11 @@ class MediaKitPlaybackService
           // pause() waits for video-controller initialization/frame rendering; keep it best-effort.
           await _player.pause().timeout(const Duration(milliseconds: 200));
         } catch (_) {}
+      }
+      if (_disposed || _identity.boundaryCounter != boundary) return;
+      if (_appliedUpscalingShaders != null &&
+          _appliedUpscalingShaders!.isNotEmpty) {
+        await applyUpscalingShaders(const <String>[]);
       }
       if (_disposed || _identity.boundaryCounter != boundary) return;
       await _player.stop();
@@ -1905,6 +1932,78 @@ class MediaKitPlaybackService
     );
   }
 
+  @override
+  ({int? sourceWidth, int? sourceHeight, int? targetWidth, int? targetHeight})
+  get upscalingDimensions => (
+    sourceWidth: _player.state.width,
+    sourceHeight: _player.state.height,
+    targetWidth: _lastAppliedWidth,
+    targetHeight: _lastAppliedHeight,
+  );
+
+  @override
+  Stream<void> get upscalingDimensionsChanged =>
+      _upscalingDimensionsController.stream;
+
+  @override
+  Future<bool> applyUpscalingShaders(List<String> shaderPaths) async {
+    if (_disposed) return false;
+    if (_appliedUpscalingShaders != null &&
+        listEquals(_appliedUpscalingShaders, shaderPaths)) {
+      return true;
+    }
+    final controller = _videoController;
+    if (controller != null) {
+      try {
+        await controller.platform.future.timeout(const Duration(seconds: 4));
+      } on Object {
+        return false;
+      }
+    }
+    if (_disposed) return false;
+    final nativePlayer = _player.platform;
+    if (nativePlayer is! NativePlayer) return false;
+    try {
+      await _player.handle.timeout(const Duration(seconds: 4));
+    } on Object {
+      return false;
+    }
+    if (_disposed) return false;
+    try {
+      await nativePlayer
+          .setPropertyList(
+            'glsl-shaders',
+            shaderPaths,
+            waitForInitialization: false,
+          )
+          .timeout(const Duration(seconds: 2));
+      _appliedUpscalingShaders = List<String>.unmodifiable(shaderPaths);
+      _diagnostics?.record(
+        'upscaling.shaders',
+        message: shaderPaths.isEmpty
+            ? 'Cleared glsl-shaders'
+            : 'Applied ${shaderPaths.length} shader(s)',
+      );
+      return true;
+    } on Object catch (error) {
+      _appliedUpscalingShaders = null;
+      _diagnostics?.record('upscaling.shaders', error: error);
+      return false;
+    }
+  }
+
+  @override
+  Future<int?> readFrameDropCount() async {
+    if (_disposed || !_hasRuntimePropertyBridge) return null;
+    try {
+      final raw = await _propertyReader('frame-drop-count');
+      if (raw == null) return null;
+      return int.tryParse(raw.trim());
+    } on Object {
+      return null;
+    }
+  }
+
   void _ensureTraceTimer() {
     if (!_traceEnabled || _diagnostics == null || _disposed) return;
     if (_traceTimer != null) return;
@@ -2036,6 +2135,7 @@ class MediaKitPlaybackService
     _hiddenVideoSuspendTimer = null;
     _traceTimer?.cancel();
     _traceTimer = null;
+    await _upscalingDimensionsController.close();
     for (final subscription in _subscriptions) {
       try {
         await subscription.cancel();

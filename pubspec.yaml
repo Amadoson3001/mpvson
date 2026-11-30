@@ -50,6 +50,8 @@ dependency_overrides:
 flutter:
   # Material Icons are used throughout the UI.
   uses-material-design: true
+  assets:
+    - assets/shaders/
   fonts:
     - family: Onest
       fonts:

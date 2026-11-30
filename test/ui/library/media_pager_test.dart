@@ -190,32 +190,49 @@ void main() {
     );
 
     test('refresh keeps the rows and rewinds nothing when it fails', () async {
-      var calls = 0;
+      final requestedOffsets = <int>[];
       final failure = StateError('refresh failed');
-      final pages = _FakePages([
-        [_item('a'), _item('b')],
-        [_item('c'), _item('d')],
-        [_item('e'), _item('f')],
-      ]);
       final pager = MediaPager(
         fetch: (offset) {
-          calls++;
-          return calls == 1
-              ? pages.call(offset)
-              : Future<PagedMediaBatch>.error(failure);
+          requestedOffsets.add(offset);
+          return switch (requestedOffsets.length) {
+            1 => Future.value(
+              PagedMediaBatch(items: [_item('a'), _item('b')], hasMore: true),
+            ),
+            2 => Future.value(
+              PagedMediaBatch(items: [_item('c'), _item('d')], hasMore: true),
+            ),
+            3 => Future<PagedMediaBatch>.error(failure),
+            4 => Future.value(
+              PagedMediaBatch(items: [_item('e'), _item('f')], hasMore: false),
+            ),
+            _ => throw StateError('unexpected request'),
+          };
         },
       );
 
       await pager.loadFirst();
+      await pager.loadMore();
       await expectLater(pager.refresh(), throwsA(isA<StateError>()));
 
-      expect(pager.items.map((item) => item.id), ['a', 'b']);
+      expect(pager.items.map((item) => item.id), ['a', 'b', 'c', 'd']);
+      expect(pager.hasMore, isTrue);
+      expect(pager.offset, 4);
       expect(pager.isLoading, isFalse);
 
       // The offset still points past the retained rows, so a later append
       // continues after them instead of re-reading the first page.
       await pager.loadMore();
-      expect(pager.items.map((item) => item.id), ['a', 'b']);
+      expect(requestedOffsets, [0, 2, 0, 4]);
+      expect(pager.items.map((item) => item.id), [
+        'a',
+        'b',
+        'c',
+        'd',
+        'e',
+        'f',
+      ]);
+      expect(pager.offset, 6);
     });
 
     test(

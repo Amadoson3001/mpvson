@@ -357,6 +357,7 @@ class _FloatingVideoSettingsState extends State<FloatingVideoSettings>
             onCommit: _commit,
           ),
           VideoSettingsTab.picture => FloatingPictureTab(
+            controller: widget.controller,
             draft: _draft,
             onChangeDraft: _changeDraft,
             onCommit: _commit,

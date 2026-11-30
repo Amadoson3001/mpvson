@@ -59,7 +59,10 @@ abstract class MediaLibraryRepository extends ChangeNotifier {
     String? entryId,
   });
   Future<void> clearPlaylist(String playlistId);
-  Future<List<PlaylistEntryRecord>> getPlaylistEntries(String playlistId);
+  Future<List<PlaylistEntryRecord>> getPlaylistEntries(
+    String playlistId, {
+    int? limit,
+  });
 
   Future<List<String>> getDistinctArtists({MediaKind? kind});
   Future<List<String>> getDistinctAlbums({String? artist});

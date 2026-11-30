@@ -23,17 +23,20 @@ class OpenUrlDialog extends StatefulWidget {
   const OpenUrlDialog({
     super.key,
     this.allowEnqueue = false,
+    this.enqueueOnly = false,
     this.recentUrls = const <MediaEntry>[],
     this.readClipboard,
   });
 
   final bool allowEnqueue;
+  final bool enqueueOnly;
   final List<MediaEntry> recentUrls;
   final Future<String?> Function()? readClipboard;
 
   static Future<OpenUrlResult?> show(
     BuildContext context, {
     bool allowEnqueue = true,
+    bool enqueueOnly = false,
     List<MediaEntry> recentUrls = const <MediaEntry>[],
     Future<String?> Function()? readClipboard,
   }) async {
@@ -41,6 +44,7 @@ class OpenUrlDialog extends StatefulWidget {
       context: context,
       builder: (_) => OpenUrlDialog(
         allowEnqueue: allowEnqueue,
+        enqueueOnly: enqueueOnly,
         recentUrls: recentUrls,
         readClipboard: readClipboard,
       ),
@@ -128,7 +132,7 @@ class _OpenUrlDialogState extends State<OpenUrlDialog> {
       return;
     }
     final source = validation.source!;
-    if (widget.allowEnqueue) {
+    if (widget.allowEnqueue || widget.enqueueOnly) {
       Navigator.of(
         context,
       ).pop<Object>(OpenUrlResult(url: source, enqueue: enqueue));
@@ -153,7 +157,8 @@ class _OpenUrlDialogState extends State<OpenUrlDialog> {
 
     return AppDialog(
       maxWidth: 460,
-      title: const Text('Open URL'),
+      title: Text(widget.enqueueOnly ? 'Add URL to queue' : 'Open URL'),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,7 +186,7 @@ class _OpenUrlDialogState extends State<OpenUrlDialog> {
               onChanged: (_) => setState(() {
                 if (_error != null) _error = null;
               }),
-              onSubmitted: (_) => _submit(enqueue: false),
+              onSubmitted: (_) => _submit(enqueue: widget.enqueueOnly),
               decoration: InputDecoration(
                 labelText: 'Video URL',
                 hintText: 'https://example.com/video.mp4',
@@ -253,6 +258,7 @@ class _OpenUrlDialogState extends State<OpenUrlDialog> {
                       ),
                       const SizedBox(width: AppSpace.xs),
                       Expanded(
+                        flex: 2,
                         child: Text(
                           entry.title,
                           maxLines: 1,
@@ -261,7 +267,14 @@ class _OpenUrlDialogState extends State<OpenUrlDialog> {
                         ),
                       ),
                       const SizedBox(width: AppSpace.xs),
-                      Text(_displayHost(entry.path), style: palette.metadata),
+                      Flexible(
+                        child: Text(
+                          _displayHost(entry.path),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: palette.metadata,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -281,7 +294,7 @@ class _OpenUrlDialogState extends State<OpenUrlDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        if (widget.allowEnqueue)
+        if (widget.allowEnqueue && !widget.enqueueOnly)
           OutlinedButton.icon(
             key: const ValueKey('open-url-enqueue'),
             style: OutlinedButton.styleFrom(
@@ -306,9 +319,13 @@ class _OpenUrlDialogState extends State<OpenUrlDialog> {
               borderRadius: BorderRadius.circular(AppRadii.control),
             ),
           ),
-          onPressed: () => _submit(enqueue: false),
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('Open'),
+          onPressed: () => _submit(enqueue: widget.enqueueOnly),
+          icon: Icon(
+            widget.enqueueOnly
+                ? Icons.playlist_add_rounded
+                : Icons.play_arrow_rounded,
+          ),
+          label: Text(widget.enqueueOnly ? 'Add to queue' : 'Play now'),
         ),
       ],
     );

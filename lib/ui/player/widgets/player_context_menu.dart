@@ -402,7 +402,7 @@ class PlayerContextMenu extends StatelessWidget {
     animated: !AppMotion.reduce(context),
     style: _submenuButtonStyle(context),
     menuStyle: _submenuPopupMenuStyle(context),
-    leadingIcon: Icon(icon, size: 19),
+    leadingIcon: SizedBox(width: 18, child: Icon(icon, size: 16)),
     menuChildren: children,
     child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
   );
@@ -421,25 +421,26 @@ class PlayerContextMenu extends StatelessWidget {
     semanticsLabel: checked ? '$label, selected' : label,
     style: _menuItemButtonStyle(context),
     leadingIcon: SizedBox(
-      width: 20,
+      width: 18,
       child: _leadingMenuIcon(icon, animated: animateLeadingIcon),
     ),
-    trailingIcon: SizedBox(
-      width: 48,
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: checked
-            ? Icon(Icons.check_rounded, size: 17, color: accent)
-            : Text(
-                trailing ?? '',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  color: context.palette.muted,
-                  fontSize: AppType.caption,
-                ),
+    trailingIcon: checked
+        ? Icon(Icons.check_rounded, size: 16, color: accent)
+        : (trailing != null && trailing.isNotEmpty)
+        ? Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Text(
+              trailing,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                color: context.palette.muted,
+                fontSize: AppType.caption,
+                fontWeight: FontWeight.w500,
               ),
-      ),
-    ),
+            ),
+          )
+        : null,
     child: Semantics(
       checked: checked,
       selected: checked,
@@ -449,7 +450,7 @@ class PlayerContextMenu extends StatelessWidget {
 
   static Widget? _leadingMenuIcon(IconData? icon, {required bool animated}) {
     if (icon == null) return null;
-    if (!animated) return Icon(icon, size: 18);
+    if (!animated) return Icon(icon, size: 16);
 
     return AnimatedSwitcher(
       duration: AppMotion.quick,
@@ -457,32 +458,46 @@ class PlayerContextMenu extends StatelessWidget {
       switchOutCurve: AppMotion.exit,
       transitionBuilder: (child, animation) =>
           FadeTransition(opacity: animation, child: child),
-      child: Icon(icon, key: ValueKey(icon), size: 18),
+      child: Icon(icon, key: ValueKey(icon), size: 16),
     );
   }
 }
 
 const _playbackRates = <double>[0.5, 0.75, 1, 1.25, 1.5, 2];
 
-MenuStyle _popupMenuStyle(BuildContext context) =>
-    _menuPanelStyle(context, context.palette.surface);
+MenuStyle _popupMenuStyle(BuildContext context) {
+  final maxHeight = (MediaQuery.sizeOf(context).height - 24).clamp(
+    240.0,
+    680.0,
+  );
+  return _menuPanelStyle(context, context.palette.surface, maxHeight: maxHeight);
+}
 
-MenuStyle _submenuPopupMenuStyle(BuildContext context) =>
-    _menuPanelStyle(context, context.palette.card);
+MenuStyle _submenuPopupMenuStyle(BuildContext context) {
+  final maxHeight = (MediaQuery.sizeOf(context).height - 24).clamp(
+    240.0,
+    440.0,
+  );
+  return _menuPanelStyle(context, context.palette.card, maxHeight: maxHeight);
+}
 
-MenuStyle _menuPanelStyle(BuildContext context, Color color) => MenuStyle(
+MenuStyle _menuPanelStyle(
+  BuildContext context,
+  Color color, {
+  required double maxHeight,
+}) => MenuStyle(
   backgroundColor: WidgetStatePropertyAll(color),
   surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
   shadowColor: WidgetStatePropertyAll(
     context.palette.background.withValues(alpha: 0.55),
   ),
   elevation: const WidgetStatePropertyAll(10),
-  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 5)),
-  maximumSize: const WidgetStatePropertyAll(Size(320, 420)),
+  padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
+  maximumSize: WidgetStatePropertyAll(Size(320, maxHeight)),
   shape: WidgetStatePropertyAll(
     RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.artwork),
-      side: BorderSide(color: context.palette.border),
+      side: BorderSide(color: context.palette.borderStrong),
     ),
   ),
 );
@@ -493,7 +508,7 @@ ButtonStyle _menuItemButtonStyle(BuildContext context) {
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     foregroundColor: context.palette.text,
     disabledForegroundColor: context.palette.muted,
-    minimumSize: const Size(260, 40),
+    minimumSize: const Size(248, 32),
     padding: const EdgeInsets.symmetric(horizontal: 10),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.control),
@@ -530,7 +545,7 @@ ButtonStyle _submenuButtonStyle(BuildContext context) {
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     foregroundColor: context.palette.text,
     disabledForegroundColor: context.palette.muted,
-    minimumSize: const Size(260, 40),
+    minimumSize: const Size(248, 32),
     padding: const EdgeInsets.symmetric(horizontal: 10),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.control),
@@ -566,8 +581,8 @@ class _MenuDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const SizedBox(
-    height: 9,
-    child: Divider(height: 1, indent: 12, endIndent: 12),
+    height: 7,
+    child: Divider(height: 1, indent: 8, endIndent: 8),
   );
 }
 

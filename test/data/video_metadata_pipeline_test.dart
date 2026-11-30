@@ -419,11 +419,22 @@ void main() {
         expect(loaded!.metadata.videoInfo, videoInfo);
         expect(loaded.metadata.audioInfo?.codec, 'aac');
 
+        final emptyPlaylist = await db.createPlaylist('Empty');
+        expect(
+          await db.getPlaylistEntries(emptyPlaylist.id, limit: 1),
+          isEmpty,
+        );
+
         final playlist = await db.createPlaylist('Videos');
-        await db.addEntriesToPlaylist(playlist.id, [loaded.id]);
+        await db.addEntriesToPlaylist(playlist.id, [loaded.id, loaded.id]);
         final entries = await db.getPlaylistEntries(playlist.id);
-        expect(entries, hasLength(1));
-        expect(entries.single.mediaItem?.metadata.videoInfo, videoInfo);
+        expect(entries, hasLength(2));
+        expect(entries.map((entry) => entry.position), [0, 1]);
+        expect(entries.first.mediaItem?.metadata.videoInfo, videoInfo);
+        final preview = await db.getPlaylistEntries(playlist.id, limit: 1);
+        expect(preview, hasLength(1));
+        expect(preview.single.position, 0);
+        expect(preview.single.mediaItem?.metadata.videoInfo, videoInfo);
       } finally {
         await db.close();
       }

@@ -14,8 +14,10 @@ import '../../data/services/diagnostic_log.dart';
 import '../../data/services/playback_service.dart';
 import '../../data/services/seek_preview_service.dart';
 import '../../data/services/thumbnail_service.dart';
+import '../../data/services/upscaling_shader_store.dart';
 import '../../domain/models/control_density.dart';
 import '../../domain/models/graphics_settings.dart';
+import '../../domain/models/hardware_profile.dart';
 import '../../domain/models/media_catalog.dart';
 import '../../domain/models/media_entry.dart';
 import '../../domain/models/media_kind.dart';
@@ -28,8 +30,11 @@ import '../../domain/models/playback_settings.dart';
 import '../../domain/models/session_progress.dart';
 import '../../domain/models/stream_playback_state.dart';
 import '../../domain/models/stream_rendition.dart';
+import '../../domain/models/upscaling_policy.dart';
 import '../../domain/models/video_output_policy.dart';
 import '../../utils/memory_trimmer.dart';
+import '../core/tokens/motion_stub.dart'
+    if (dart.library.io) '../core/tokens/motion_io.dart';
 
 import 'playback_position_smoother.dart';
 import 'player_state.dart';
@@ -69,11 +74,13 @@ class PlayerController extends ChangeNotifier {
     ThumbnailService? thumbnails,
     SeekPreviewService? seekPreview,
     SeekPreviewBackendFactory? previewBackendFactory,
+    UpscalingShaderStore? upscalingShaders,
     DiagnosticSink? diagnostics,
   }) {
     _playback = playback;
     _sessions = sessions;
     _thumbnails = thumbnails;
+    _upscalingShaders = upscalingShaders ?? UpscalingShaderStore();
     _diagnostics = diagnostics;
     _seekPreview =
         seekPreview ??
@@ -93,6 +100,13 @@ class PlayerController extends ChangeNotifier {
       _handleSnapshot,
       onError: (Object error) => _setError(error.toString()),
     );
+    if (_playback is UpscalingShadersCapability) {
+      _upscalingDimensionsSubscription =
+          (_playback as UpscalingShadersCapability).upscalingDimensionsChanged
+              .listen((_) {
+                _scheduleUpscalingSync();
+              });
+    }
     _publishQueue();
     _publishTransport();
   }
@@ -115,6 +129,8 @@ class PlayerController extends ChangeNotifier {
   late final SessionRepository _sessions;
 
   late final ThumbnailService? _thumbnails;
+
+  late final UpscalingShaderStore _upscalingShaders;
 
   late final SeekPreviewService _seekPreview;
 
@@ -277,6 +293,28 @@ class PlayerController extends ChangeNotifier {
 
   PlaybackQualityPreset? _recommendedQualityPreset;
 
+  HardwareProfile _hardwareProfile = HardwareProfile.initial(
+    cpuCount: detectProcessorCount(),
+  );
+
+  UpscalingDecision _upscalingDecision = const UpscalingDecision();
+
+  bool _upscalingDropExtraSharpen = false;
+
+  bool _upscalingSteppedDown = false;
+
+  bool _upscalingPausedForPerformance = false;
+
+  int _upscalingSyncRevision = 0;
+
+  StreamSubscription<void>? _upscalingDimensionsSubscription;
+
+  Timer? _upscalingSyncDebounceTimer;
+
+  Timer? _upscalingWatchdogTimer;
+
+  int? _upscalingLastDropCount;
+
   final List<String> _navigationHistory = <String>[];
 
   int _navigationCursor = -1;
@@ -392,6 +430,10 @@ class PlayerController extends ChangeNotifier {
       _loadTimer = null;
       _resumeFloorTimer?.cancel();
       _resumeFloorTimer = null;
+      _upscalingSyncDebounceTimer?.cancel();
+      _upscalingSyncDebounceTimer = null;
+      _upscalingWatchdogTimer?.cancel();
+      _upscalingWatchdogTimer = null;
       _pendingOpen = null;
       unawaited(_cancelAndDisposePlayback());
     }

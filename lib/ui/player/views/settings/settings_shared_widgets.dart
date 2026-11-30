@@ -406,6 +406,8 @@ class DropdownSettingTile<T> extends StatelessWidget {
     required this.value,
     required this.items,
     required this.onChanged,
+    this.subtitle,
+    this.enabled = true,
   });
 
   final IconData icon;
@@ -413,27 +415,46 @@ class DropdownSettingTile<T> extends StatelessWidget {
   final T value;
   final List<DropdownMenuItem<T>> items;
   final ValueChanged<T?> onChanged;
+  final String? subtitle;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: Row(
         children: [
           SettingsIconChip(icon: icon),
           const SizedBox(width: 14),
           Expanded(
-            child: Text(
-              label,
-              style: palette.rowPrimary.copyWith(fontWeight: FontWeight.w500),
-            ),
+            child: subtitle == null
+                ? Text(
+                    label,
+                    style: palette.rowPrimary.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: palette.rowPrimary.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(subtitle!, style: palette.rowSecondary),
+                    ],
+                  ),
           ),
+          const SizedBox(width: 12),
           DropdownButtonHideUnderline(
             child: DropdownButton<T>(
               value: value,
               items: items,
-              onChanged: onChanged,
+              onChanged: enabled ? onChanged : null,
               isDense: true,
               borderRadius: BorderRadius.circular(AppRadii.control),
               icon: Icon(
@@ -447,6 +468,10 @@ class DropdownSettingTile<T> extends StatelessWidget {
         ],
       ),
     );
+    if (!enabled) {
+      return Opacity(opacity: 0.48, child: row);
+    }
+    return row;
   }
 }
 

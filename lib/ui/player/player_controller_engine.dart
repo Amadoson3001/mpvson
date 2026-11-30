@@ -68,7 +68,13 @@ extension PlayerControllerEngine on PlayerController {
   VideoOutputPolicy get videoOutputPolicy => _playback.videoOutputPolicy;
 
   void applyVideoOutputPolicy(VideoOutputPolicy policy) {
+    final wasDeferredOrHidden =
+        !_playback.videoOutputPolicy.visible ||
+        _playback.videoOutputPolicy.deferResize;
     _playback.applyVideoOutputPolicy(policy);
+    if (wasDeferredOrHidden && policy.visible && !policy.deferResize) {
+      _scheduleUpscalingSync();
+    }
   }
 
   bool get trimOnMinimize => _trimOnMinimize;
@@ -402,6 +408,23 @@ extension PlayerControllerEngine on PlayerController {
   /// Toggles mute and restores the last audible volume when unmuting.
   Future<void> toggleMute() => setVolume(volume > 0 ? 0 : _lastAudibleVolume);
 
+  HardwareProfile get hardwareProfile => _hardwareProfile;
+
+  UpscalingAvailability get upscalingAvailability =>
+      resolveUpscalingAvailability(
+        hardwareProfile: _hardwareProfile,
+        settings: _playbackSettings,
+      );
+
+  UpscalingDecision get upscalingDecision => _upscalingDecision;
+
+  void updateHardwareProfile(HardwareProfile profile) {
+    if (_hardwareProfile == profile) return;
+    _hardwareProfile = profile;
+    _notifyIfOpen();
+    unawaited(_syncUpscaling());
+  }
+
   /// Applies an adaptive quality preset only when the session has not
   /// loaded or customized playback settings yet.
   Future<void> applyRecommendedQualityIfDefault(
@@ -418,6 +441,142 @@ extension PlayerControllerEngine on PlayerController {
     _notifyIfOpen();
     if (_initialized) {
       await _applyPlaybackSettings(_playbackSettings);
+      await _syncUpscaling();
+    }
+  }
+
+  void _scheduleUpscalingSync({bool immediate = false}) {
+    _upscalingSyncDebounceTimer?.cancel();
+    _upscalingSyncDebounceTimer = null;
+    if (immediate) {
+      unawaited(_syncUpscaling());
+      return;
+    }
+    _upscalingSyncDebounceTimer = Timer(const Duration(milliseconds: 250), () {
+      _upscalingSyncDebounceTimer = null;
+      if (!_acceptsCommands) return;
+      unawaited(_syncUpscaling());
+    });
+  }
+
+  Future<void> _syncUpscaling() async {
+    final policy = _playback.videoOutputPolicy;
+    if (!policy.visible || policy.deferResize) {
+      return;
+    }
+    final revision = ++_upscalingSyncRevision;
+    final availability = upscalingAvailability;
+    final playback = _playback;
+    final sourceReady = _playbackState.sourceLoaded && _pendingOpen == null;
+    if (!sourceReady) {
+      if (_upscalingDecision.shaders.isNotEmpty) {
+        _upscalingDecision = const UpscalingDecision();
+        _notifyIfOpen();
+      }
+      if (playback is UpscalingShadersCapability) {
+        await (playback as UpscalingShadersCapability).applyUpscalingShaders(
+          const <String>[],
+        );
+      }
+      _updateUpscalingWatchdog();
+      return;
+    }
+    final dims = playback is UpscalingShadersCapability
+        ? (playback as UpscalingShadersCapability).upscalingDimensions
+        : (
+            sourceWidth: null,
+            sourceHeight: null,
+            targetWidth: null,
+            targetHeight: null,
+          );
+    final detectedContent = detectUpscalingContent(
+      sourcePath: current?.path ?? _playbackState.nativeSource,
+      subtitleTracks: _playbackState.subtitleTracks,
+      audioTracks: _playbackState.audioTracks,
+      duration: current?.duration ?? _playbackState.duration,
+    );
+    final decision = resolveUpscalingDecision(
+      mode: _playbackSettings.upscalingMode,
+      method: _playbackSettings.upscalingMethod,
+      intensity: _playbackSettings.upscalingIntensity,
+      availability: availability,
+      detectedContent: detectedContent,
+      sourceWidth: dims.sourceWidth,
+      sourceHeight: dims.sourceHeight,
+      targetWidth: dims.targetWidth,
+      targetHeight: dims.targetHeight,
+      dropExtraSharpen: _upscalingDropExtraSharpen,
+      steppedDown: _upscalingSteppedDown,
+      pausedForPerformance: _upscalingPausedForPerformance,
+    );
+    if (_upscalingDecision != decision) {
+      _upscalingDecision = decision;
+      _notifyIfOpen();
+    }
+    if (playback is! UpscalingShadersCapability) {
+      _updateUpscalingWatchdog();
+      return;
+    }
+    final shaderPaths = decision.shaders.isEmpty
+        ? const <String>[]
+        : await _upscalingShaders.resolvePaths(
+            decision.shaders,
+            intensity: _playbackSettings.upscalingIntensity,
+          );
+    if (!_acceptsCommands || revision != _upscalingSyncRevision) return;
+    await (playback as UpscalingShadersCapability).applyUpscalingShaders(
+      shaderPaths,
+    );
+    if (!_acceptsCommands || revision != _upscalingSyncRevision) return;
+    _updateUpscalingWatchdog();
+  }
+
+  void _updateUpscalingWatchdog() {
+    final playback = _playback;
+    final shouldWatch =
+        _upscalingDecision.shaders.isNotEmpty &&
+        isPlaying &&
+        _acceptsCommands &&
+        playback is UpscalingShadersCapability;
+    if (!shouldWatch) {
+      _upscalingWatchdogTimer?.cancel();
+      _upscalingWatchdogTimer = null;
+      _upscalingLastDropCount = null;
+      return;
+    }
+    if (_upscalingWatchdogTimer != null) return;
+    _upscalingWatchdogTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_sampleUpscalingPerformance());
+    });
+  }
+
+  Future<void> _sampleUpscalingPerformance() async {
+    final playback = _playback;
+    if (!_acceptsCommands ||
+        !isPlaying ||
+        _upscalingDecision.shaders.isEmpty ||
+        playback is! UpscalingShadersCapability) {
+      _updateUpscalingWatchdog();
+      return;
+    }
+    final drops = await (playback as UpscalingShadersCapability)
+        .readFrameDropCount();
+    if (drops == null || !_acceptsCommands) return;
+    final previous = _upscalingLastDropCount;
+    _upscalingLastDropCount = drops;
+    if (previous != null && drops - previous >= 6) {
+      _upscalingLastDropCount = null;
+      if (_upscalingDecision.shaders.contains(UpscalingShaderId.casScaled) &&
+          !_upscalingDropExtraSharpen) {
+        _upscalingDropExtraSharpen = true;
+      } else if (_upscalingDecision.capabilityUsed ==
+              UpscalingCapability.enhanced &&
+          !_upscalingSteppedDown) {
+        _upscalingSteppedDown = true;
+      } else {
+        _upscalingPausedForPerformance = true;
+      }
+      await _syncUpscaling();
     }
   }
 
@@ -818,6 +977,7 @@ extension PlayerControllerEngine on PlayerController {
       nativeSource == MediaEntry.canonicalSource(source);
 
   void _applySnapshot(PlaybackSnapshot snapshot, {bool notify = false}) {
+    final previous = _playbackState;
     final chaptersChanged = !listEquals(
       _playbackState.chapters,
       snapshot.chapters,
@@ -828,6 +988,15 @@ extension PlayerControllerEngine on PlayerController {
     }
     if (_shouldSurfaceSnapshotError(snapshot)) {
       _error = snapshot.error;
+    }
+    final upscalingInputsChanged =
+        previous.sourceLoaded != snapshot.sourceLoaded ||
+        previous.nativeSource != snapshot.nativeSource ||
+        previous.isPlaying != snapshot.isPlaying ||
+        !listEquals(previous.audioTracks, snapshot.audioTracks) ||
+        !listEquals(previous.subtitleTracks, snapshot.subtitleTracks);
+    if (upscalingInputsChanged && _acceptsCommands) {
+      _scheduleUpscalingSync();
     }
     if (notify) _notifyIfOpen();
   }

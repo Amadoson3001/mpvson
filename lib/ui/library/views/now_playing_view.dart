@@ -178,7 +178,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
 
   Future<void> _closePlayer() async {
     await widget.controller.closePlayer();
-    if (!mounted) return;
+    if (!mounted || widget.controller.current != null) return;
     AppToast.show(
       context,
       'Player closed. Your queue is still available.',

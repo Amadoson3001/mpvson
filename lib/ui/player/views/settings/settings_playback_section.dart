@@ -7,7 +7,9 @@ import 'package:media_kit/media_kit.dart';
 
 import '../../../../data/repositories/app_preferences_repository.dart';
 import '../../../../data/services/yt_dlp_resolver.dart';
+import '../../../../domain/models/hardware_profile.dart';
 import '../../../../domain/models/playback_settings.dart';
+import '../../../../domain/models/upscaling_policy.dart';
 import '../../../../utils/file_utils.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/toast/app_toast.dart';
@@ -241,10 +243,14 @@ class _VideoAudioSettingsSectionState extends State<VideoAudioSettingsSection> {
   /// The last value this section pushed to the controller, so an echo of our
   /// own commit is not mistaken for an external edit.
   PlaybackSettings? _lastSent;
+  late HardwareProfile _lastHardwareProfile;
+  late UpscalingDecision _lastUpscalingDecision;
 
   @override
   void initState() {
     super.initState();
+    _lastHardwareProfile = widget.controller.hardwareProfile;
+    _lastUpscalingDecision = widget.controller.upscalingDecision;
     widget.controller.addListener(_handleControllerChanged);
   }
 
@@ -272,10 +278,19 @@ class _VideoAudioSettingsSectionState extends State<VideoAudioSettingsSection> {
 
   void _adoptControllerSettings() {
     final current = widget.controller.playbackSettings;
-    if (current == _lastSent || current == _draft) return;
+    final profile = widget.controller.hardwareProfile;
+    final decision = widget.controller.upscalingDecision;
+    final settingsChanged = current != _lastSent && current != _draft;
+    final upscalingChanged =
+        profile != _lastHardwareProfile || decision != _lastUpscalingDecision;
+    if (!settingsChanged && !upscalingChanged) return;
     setState(() {
-      _draft = current;
-      _lastSent = current;
+      if (settingsChanged) {
+        _draft = current;
+        _lastSent = current;
+      }
+      _lastHardwareProfile = profile;
+      _lastUpscalingDecision = decision;
     });
   }
 
@@ -292,9 +307,28 @@ class _VideoAudioSettingsSectionState extends State<VideoAudioSettingsSection> {
     unawaited(widget.controller.setPlaybackSettings(normalized));
   }
 
+  static String _formatUpscalingIntensity(double value) {
+    final pct = (value.clamp(0.0, 1.0) * 100).round();
+    if (pct == 0) return 'Soft';
+    if (pct <= 50) return '$pct% (Clean)';
+    return '$pct% (Crisp)';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final upscalingAvailability = resolveUpscalingAvailability(
+      hardwareProfile: widget.controller.hardwareProfile,
+      settings: _draft,
+    );
+    final upscalingSubtitle = !upscalingAvailability.isSupported
+        ? upscalingAvailability.disabledReason
+        : _draft.upscalingMode == UpscalingMode.off
+        ? 'Sharpens 720p and lower videos for movies and anime.'
+        : widget.controller.upscalingDecision.statusSummary(
+            _draft.upscalingMode,
+            upscalingAvailability,
+          );
 
     return SettingsContentContainer(
       child: Column(
@@ -321,6 +355,65 @@ class _VideoAudioSettingsSectionState extends State<VideoAudioSettingsSection> {
                   }
                 },
               ),
+              DropdownSettingTile<UpscalingMode>(
+                key: const ValueKey('playback-upscaling-mode'),
+                icon: Icons.auto_fix_high_rounded,
+                label: 'Smart upscaling',
+                subtitle: upscalingSubtitle,
+                enabled: upscalingAvailability.isSupported,
+                value: upscalingAvailability.isSupported
+                    ? _draft.upscalingMode
+                    : UpscalingMode.off,
+                items: UpscalingMode.values
+                    .map(
+                      (mode) => DropdownMenuItem<UpscalingMode>(
+                        value: mode,
+                        child: Text(mode.label),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (mode) {
+                  if (mode != null) {
+                    _commit(_draft.copyWith(upscalingMode: mode));
+                  }
+                },
+              ),
+              if (upscalingAvailability.isSupported &&
+                  _draft.upscalingMode != UpscalingMode.off) ...[
+                DropdownSettingTile<UpscalingMethod>(
+                  key: const ValueKey('playback-upscaling-method'),
+                  icon: Icons.tune_rounded,
+                  label: 'Upscaling style',
+                  subtitle: _draft.upscalingMethod.description,
+                  value: _draft.upscalingMethod,
+                  items: UpscalingMethod.values
+                      .map(
+                        (method) => DropdownMenuItem<UpscalingMethod>(
+                          value: method,
+                          child: Text(method.label),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (method) {
+                    if (method != null) {
+                      _commit(_draft.copyWith(upscalingMethod: method));
+                    }
+                  },
+                ),
+                ModernSliderTile(
+                  key: const ValueKey('playback-upscaling-intensity'),
+                  label: 'Upscaling intensity',
+                  value: _draft.upscalingIntensity,
+                  min: 0,
+                  max: 1,
+                  divisions: 10,
+                  formatValue: _formatUpscalingIntensity,
+                  onChanged: (val) =>
+                      _changeDraft(_draft.copyWith(upscalingIntensity: val)),
+                  onChangeEnd: (val) =>
+                      _commit(_draft.copyWith(upscalingIntensity: val)),
+                ),
+              ],
               SettingsSwitchTile(
                 icon: Icons.memory_rounded,
                 title: 'Prefer hardware decoding',

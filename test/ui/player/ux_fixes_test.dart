@@ -9,6 +9,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:mpvson/data/repositories/app_preferences_repository.dart';
 import 'package:mpvson/data/repositories/session_repository.dart';
 import 'package:mpvson/data/services/engine_update_service.dart';
+import 'package:mpvson/data/services/open_request_coordinator.dart';
 import 'package:mpvson/data/services/playback_service.dart';
 import 'package:mpvson/data/services/playback_statistics.dart';
 import 'package:mpvson/data/services/streaming_coordinator.dart';
@@ -770,6 +771,145 @@ void main() {
   });
 
   group('OpenUrlDialog clipboard, recent & enqueue', () {
+    testWidgets('URL actions stay visible at minimum size with large text', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(720, 480);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final host = List.filled(3, 'a-very-long-streaming-subdomain').join('.');
+      final recent = List.generate(
+        4,
+        (index) => MediaEntry(
+          id: '$index',
+          path: 'https://$host.example.org/stream$index.m3u8',
+          title: 'Stream $index',
+          lastPlayed: DateTime(2026),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: OpenUrlDialog(
+              allowEnqueue: true,
+              recentUrls: recent,
+              readClipboard: () async => recent.first.path,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Play now').hitTestable(), findsOneWidget);
+      expect(find.text('Add to queue').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Stream 3'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stream 3').hitTestable(), findsOneWidget);
+      expect(find.text('Play now').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('queue URL entry offers one action and Enter enqueues', (
+      tester,
+    ) async {
+      OpenUrlResult? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await OpenUrlDialog.show(
+                  context,
+                  enqueueOnly: true,
+                  readClipboard: () async => null,
+                );
+              },
+              child: const Text('Launch'),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Launch'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add URL to queue'), findsOneWidget);
+      expect(find.text('Add to queue'), findsOneWidget);
+      expect(find.text('Play now'), findsNothing);
+
+      const url = 'https://example.org/audio.mp3';
+      await tester.enterText(find.byType(TextField), url);
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      expect(result?.url, url);
+      expect(result?.enqueue, isTrue);
+    });
+
+    testWidgets('Play now bypasses the open-files preference', (tester) async {
+      late PlayerController controller;
+      late _TrackingPlaybackService playback;
+      late Directory dir;
+      await tester.runAsync(() async {
+        (controller, playback, dir) = await _createHarness();
+      });
+      addTearDown(() => _disposeHarness(tester, controller, playback, dir));
+      final preferences = AppPreferencesRepository();
+      final updates = UpdateService();
+      final engineUpdates = EngineUpdateService();
+      addTearDown(preferences.dispose);
+      addTearDown(updates.dispose);
+      addTearDown(engineUpdates.dispose);
+      const url = 'https://example.org/audio.mp3';
+      final commands = <bool>[];
+      final coordinator = OpenRequestCoordinator(
+        preferences: preferences,
+        isPlaybackActive: () => true,
+        showPreferenceDialog: () =>
+            throw StateError('Explicit playback should bypass the prompt'),
+        executePlaybackCommand: ({required paths, required playNow}) async {
+          expect(paths, [url]);
+          commands.add(playNow);
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              final media = PlayerMediaCoordinator(
+                getContext: () => context,
+                controller: controller,
+                updates: updates,
+                engineUpdates: engineUpdates,
+                openCoordinator: coordinator,
+                showMessage: (_) {},
+                withControlsVisible: <T>(action) => action(),
+                onCloseContextMenu: () {},
+                onOpenLibrary: () {},
+                onClearFocusedQueueEntry: () {},
+              );
+              return TextButton(
+                onPressed: media.openUrl,
+                child: const Text('Launch'),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Launch'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), url);
+      await tester.tap(find.text('Play now'));
+      await tester.pumpAndSettle();
+      expect(commands, [true]);
+    });
+
     testWidgets(
       'shows clipboard chip, recent streams, and Add to queue result',
       (tester) async {

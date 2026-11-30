@@ -788,11 +788,18 @@ class LibraryDatabase {
     });
   }
 
-  /// Gets all entries of a playlist, including joined MediaItemRecord data.
+  /// Gets entries of a playlist, including joined MediaItemRecord data.
+  ///
+  /// When [limit] is provided, applies it in the database after playlist order
+  /// is established.
   Future<List<PlaylistEntryRecord>> getPlaylistEntries(
-    String playlistId,
-  ) async {
-    final res = await _send<dynamic>('getPlaylistEntries', playlistId);
+    String playlistId, {
+    int? limit,
+  }) async {
+    final res = await _send<dynamic>('getPlaylistEntries', <String, Object?>{
+      'playlistId': playlistId,
+      'limit': limit,
+    });
     return (res as List)
         .map((e) => _playlistEntryFromMap((e as Map).cast<String, Object?>()))
         .toList();
@@ -1814,9 +1821,10 @@ Object? _dispatchAction(Database db, String action, Object? params) {
       return null;
 
     case 'getPlaylistEntries':
-      final playlistId = params as String;
-      final rows = db.select(
-        '''
+      final request = (params as Map).cast<String, Object?>();
+      final playlistId = request['playlistId'] as String;
+      final limit = request['limit'] as int?;
+      final rows = db.select('''
         SELECT
           pe.id AS entry_id,
           pe.playlist_id,
@@ -1858,9 +1866,8 @@ Object? _dispatchAction(Database db, String action, Object? params) {
         LEFT JOIN media m ON pe.media_id = m.id
         WHERE pe.playlist_id = ?
         ORDER BY pe.position ASC
-        ''',
-        [playlistId],
-      );
+        ${limit == null ? '' : 'LIMIT ?'}
+        ''', limit == null ? [playlistId] : [playlistId, limit]);
 
       final resultList = <Map<String, Object?>>[];
       for (final r in rows) {

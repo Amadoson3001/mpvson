@@ -502,6 +502,7 @@ Future<void> main(List<String> arguments) async {
         diagnostics,
       );
       AppMotion.updateHardwareProfile(profile);
+      readyController.updateHardwareProfile(profile);
       PaintingBinding.instance.imageCache.maximumSizeBytes =
           profile.recommendedImageCacheBytes;
       PaintingBinding.instance.imageCache.maximumSize =

@@ -431,10 +431,11 @@ class MediaLibraryRepositoryImpl extends MediaLibraryRepository {
 
   @override
   Future<List<PlaylistEntryRecord>> getPlaylistEntries(
-    String playlistId,
-  ) async {
+    String playlistId, {
+    int? limit,
+  }) async {
     _checkReady();
-    return _database!.getPlaylistEntries(playlistId);
+    return _database!.getPlaylistEntries(playlistId, limit: limit);
   }
 
   @override

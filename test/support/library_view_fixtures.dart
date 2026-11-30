@@ -409,9 +409,12 @@ class FakeMediaLibraryRepository extends MediaLibraryRepository {
 
   @override
   Future<List<PlaylistEntryRecord>> getPlaylistEntries(
-    String playlistId,
-  ) async => List<PlaylistEntryRecord>.unmodifiable(
-    _playlistEntries[playlistId] ?? const [],
+    String playlistId, {
+    int? limit,
+  }) async => List<PlaylistEntryRecord>.unmodifiable(
+    limit == null
+        ? _playlistEntries[playlistId] ?? const []
+        : (_playlistEntries[playlistId] ?? const []).take(limit).toList(),
   );
 
   @override
