@@ -101,6 +101,7 @@ class MediaScannerService {
        _onFolderReconciled =
            onFolderReconciled ?? database?.reconcileFolderFiles,
        _hasCustomReconciler = onFolderReconciled != null,
+       _hasCustomFileAvailabilityCallback = onFileAvailabilityChanged != null,
        _getRegisteredFolders = getRegisteredFolders ?? database?.getAllFolders,
        _debounceDuration = debounceDuration,
        _reconnectInterval = reconnectInterval,
@@ -121,6 +122,7 @@ class MediaScannerService {
   final FileAvailabilityCallback? _onFileAvailabilityChanged;
   final FolderReconciliationCallback? _onFolderReconciled;
   final bool _hasCustomReconciler;
+  final bool _hasCustomFileAvailabilityCallback;
   final RegisteredFoldersProvider? _getRegisteredFolders;
   final Duration _debounceDuration;
   final Duration _reconnectInterval;
@@ -142,6 +144,8 @@ class MediaScannerService {
       <String, Map<String, ChangeType>>{};
   final Set<String> _pendingFullRescans = <String>{};
   final Map<String, Set<String>> _knownDirectories = <String, Set<String>>{};
+  final Map<String, ({int size, int modifiedMs})> _unprobeableFiles =
+      <String, ({int size, int modifiedMs})>{};
   final Map<String, DateTime> _pendingEventStarts = <String, DateTime>{};
   final Map<String, Future<void>> _watcherDrains = <String, Future<void>>{};
 
@@ -500,7 +504,8 @@ class MediaScannerService {
           await for (final file in _traverseDirectory(
             root,
             onError: () => traversalComplete = false,
-            onDirectory: directories.add,
+            onDirectory: (dir) =>
+                directories.add(MediaEntry.canonicalSource(dir)),
           )) {
             if (_isCancelled ||
                 _isDisposed ||
@@ -725,31 +730,53 @@ class MediaScannerService {
       }
     }
 
+    // Batch-fetch enrichment checkpoints in ONE isolate RPC per chunk instead
+    // of N+1 `getMediaByCanonicalSource` full-row queries.
+    final checkpoints = (skipUnchanged && _database != null)
+        ? await _database.getEnrichmentCheckpoints(filePaths)
+        : const <String, MediaEnrichmentCheckpoint>{};
+
     Future<void> worker() async {
       while (queue.isNotEmpty && !stopped()) {
         final path = queue.removeFirst();
         if (!(shouldContinue?.call(path) ?? true)) continue;
         try {
           if (skipUnchanged && _database != null) {
-            final stat = await File(path).stat();
-            final existing = await _database.getMediaByCanonicalSource(path);
-            final hasRequiredStreamInfo =
-                existing?.kind != MediaKind.video ||
-                (existing?.metadata.videoInfo != null &&
-                    !existing!.metadata.videoInfo!.isEmpty);
-            if (existing != null &&
-                hasRequiredStreamInfo &&
-                existing.metadata.duration > Duration.zero &&
-                existing.fileSize == stat.size &&
-                existing.modifiedAt?.millisecondsSinceEpoch ==
-                    stat.modified.millisecondsSinceEpoch) {
-              continue;
+            final canon = MediaEntry.canonicalSource(path);
+            final existing = checkpoints[canon];
+            if (existing != null) {
+              final stat = await File(path).stat();
+              final modifiedMs = stat.modified.millisecondsSinceEpoch;
+              final hasRequiredStreamInfo =
+                  existing.kind != MediaKind.video || existing.hasVideoInfo;
+              if (hasRequiredStreamInfo &&
+                  existing.durationMs > 0 &&
+                  existing.fileSize == stat.size &&
+                  existing.modifiedAtMs == modifiedMs) {
+                continue;
+              }
+              final failed = _unprobeableFiles[canon];
+              if (failed != null &&
+                  failed.size == stat.size &&
+                  failed.modifiedMs == modifiedMs) {
+                continue;
+              }
             }
           }
           if (stopped() || !(shouldContinue?.call(path) ?? true)) break;
           final probeResult = await _probeService.probe(path);
           if (stopped() || !(shouldContinue?.call(path) ?? true)) {
             break;
+          }
+          if (probeResult.metadata.duration <= Duration.zero) {
+            if (_unprobeableFiles.length < 4096) {
+              _unprobeableFiles[probeResult.canonicalSource] = (
+                size: probeResult.fileSize,
+                modifiedMs: probeResult.modifiedAt.millisecondsSinceEpoch,
+              );
+            }
+          } else {
+            _unprobeableFiles.remove(probeResult.canonicalSource);
           }
 
           final data = MediaEnrichmentData(
@@ -905,15 +932,16 @@ class MediaScannerService {
       _handleWatcherUnavailable(rootFolder);
       return;
     }
-    if (!MediaCatalog.isSupportedFile(event.path)) {
+    final isSupported = MediaCatalog.isSupportedFile(event.path);
+    if (!isSupported) {
       if (event.type == ChangeType.ADD) {
         unawaited(_checkAddedDirectory(rootFolder, eventPath));
         return;
       }
       if (event.type == ChangeType.REMOVE &&
           (_pathContext.extension(event.path).isEmpty ||
-              (_knownDirectories[rootFolder]?.any(
-                    (path) => _pathContext.equals(path, eventPath),
+              (_knownDirectories[rootFolder]?.contains(
+                    MediaEntry.canonicalSource(eventPath),
                   ) ??
                   false))) {
         _pendingEvents.remove(rootFolder);
@@ -922,8 +950,7 @@ class MediaScannerService {
         return;
       }
     }
-    if (MediaCatalog.isSupportedFile(event.path) &&
-        !_pendingFullRescans.contains(rootFolder)) {
+    if (isSupported && !_pendingFullRescans.contains(rootFolder)) {
       final events = _pendingEvents.putIfAbsent(
         rootFolder,
         () => <String, ChangeType>{},
@@ -1047,9 +1074,16 @@ class MediaScannerService {
       );
     }
 
-    for (final path in removed) {
+    if (removed.isNotEmpty) {
       if (_isDisposed || !_explicitFolders.contains(rootFolder)) return;
-      await _onFileAvailabilityChanged?.call(path, false);
+      if (!_hasCustomFileAvailabilityCallback && _database != null) {
+        await _database.batchMarkFilesAvailability(removed.toList(), false);
+      } else {
+        for (final path in removed) {
+          if (_isDisposed || !_explicitFolders.contains(rootFolder)) return;
+          await _onFileAvailabilityChanged?.call(path, false);
+        }
+      }
     }
     if (!_isDisposed && _explicitFolders.contains(rootFolder)) {
       await _database?.refreshFolderFileCount(rootFolder);

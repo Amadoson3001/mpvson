@@ -58,6 +58,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   Uint8List? _cachedArtwork;
   String? _cachedArtworkPath;
   String? _lastEntryTitle;
+  late bool _multipleTracks;
   MediaItemRecord? _currentMediaRecord;
   int _metadataGeneration = 0;
   int _artworkGeneration = 0;
@@ -67,7 +68,9 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   @override
   void initState() {
     super.initState();
+    _multipleTracks = widget.controller.queue.length > 1;
     widget.controller.structureListenable.addListener(_onControllerChanged);
+    widget.controller.queueListenable.addListener(_onQueueChanged);
     widget.repository?.addListener(_onRepositoryChanged);
     _syncMetadata();
   }
@@ -76,11 +79,14 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   void didUpdateWidget(NowPlayingView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.queueListenable.removeListener(_onQueueChanged);
       oldWidget.controller.structureListenable.removeListener(
         _onControllerChanged,
       );
       widget.controller.structureListenable.addListener(_onControllerChanged);
+      widget.controller.queueListenable.addListener(_onQueueChanged);
       _cachedArtworkPath = null;
+      _multipleTracks = widget.controller.queue.length > 1;
       _syncMetadata();
     }
     if (oldWidget.repository != widget.repository) {
@@ -96,9 +102,17 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     _metadataGeneration++;
     _artworkGeneration++;
     _repositoryRefreshThrottle?.cancel();
+    widget.controller.queueListenable.removeListener(_onQueueChanged);
     widget.controller.structureListenable.removeListener(_onControllerChanged);
     widget.repository?.removeListener(_onRepositoryChanged);
     super.dispose();
+  }
+
+  void _onQueueChanged() {
+    final multiple = widget.controller.queue.length > 1;
+    if (multiple != _multipleTracks) {
+      setState(() => _multipleTracks = multiple);
+    }
   }
 
   void _onControllerChanged() {
@@ -124,6 +138,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   Future<void> _syncMetadata() async {
     final generation = ++_metadataGeneration;
     final cur = widget.controller.current;
+    _lastEntryTitle = cur?.title;
     if (cur == null) {
       _artworkGeneration++;
       if (mounted) {
@@ -207,7 +222,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     if (repo == null || record == null) return;
     final nextFav = !record.isFavorite;
     await repo.toggleFavorite(record.id, nextFav);
-    if (!mounted) return;
+    if (!mounted || _currentMediaRecord?.id != record.id) return;
     setState(() {
       _currentMediaRecord = record.copyWith(isFavorite: nextFav);
     });
@@ -228,6 +243,12 @@ class _NowPlayingViewState extends State<NowPlayingView> {
             constraints.maxHeight < NowPlayingLayout.compactHeightBreakpoint;
         // Unknown artist and album stay empty until real metadata arrives;
         // inventing names would present fabricated information as fact.
+        final wide = constraints.maxWidth >= 920;
+        final canDock = wide && _multipleTracks;
+        final showSideQueue = canDock && !_sideQueueHidden;
+        final stageWidth =
+            constraints.maxWidth -
+            (showSideQueue ? AppLayout.queuePanelWidth + 1 : 0);
         final artworkSize =
             NowPlayingLayout(
               title:
@@ -238,7 +259,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
               album: _currentMediaRecord?.album ?? '',
             ).artworkSize(
               context: context,
-              viewportWidth: constraints.maxWidth,
+              viewportWidth: stageWidth,
               viewportHeight: constraints.maxHeight,
               iconButtonExtent: _iconButtonExtent(context),
               textScaler: MediaQuery.textScalerOf(context),
@@ -247,12 +268,6 @@ class _NowPlayingViewState extends State<NowPlayingView> {
         final verticalPadding = NowPlayingLayout.stageVerticalPadding(
           isCompactHeight: isCompactHeight,
         );
-        final queue = widget.controller.queue;
-        final showSideQueue =
-            constraints.maxWidth >= 920 &&
-            queue.length > 1 &&
-            !_sideQueueHidden;
-
         return Scaffold(
           backgroundColor: context.palette.background,
           body: Stack(
@@ -352,39 +367,21 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                                     const SizedBox(width: 44),
                                   const Spacer(),
                                   if (!showSideQueue &&
-                                      (widget.onOpenQueue != null ||
-                                          _sideQueueHidden))
-                                    IconButton(
-                                      icon: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.queue_music_rounded,
-                                            size: 20,
-                                          ),
-                                          SizedBox(width: 4),
-                                          Text('Queue'),
-                                        ],
+                                      (canDock || widget.onOpenQueue != null))
+                                    Tooltip(
+                                      message: 'Open queue',
+                                      child: TextButton.icon(
+                                        icon: const Icon(
+                                          Icons.queue_music_rounded,
+                                          size: 20,
+                                        ),
+                                        label: const Text('Queue'),
+                                        onPressed: canDock
+                                            ? () => setState(
+                                                () => _sideQueueHidden = false,
+                                              )
+                                            : widget.onOpenQueue,
                                       ),
-                                      tooltip: 'Open queue',
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                      ),
-                                      constraints: const BoxConstraints(
-                                        minWidth: 44,
-                                        minHeight: 44,
-                                      ),
-                                      color: context.palette.primaryText,
-                                      onPressed: () {
-                                        if (constraints.maxWidth >= 920 &&
-                                            queue.length > 1) {
-                                          setState(
-                                            () => _sideQueueHidden = false,
-                                          );
-                                        } else {
-                                          widget.onOpenQueue?.call();
-                                        }
-                                      },
                                     ),
                                   const SizedBox(width: AppSpace.xxs),
                                   IconButton(
@@ -474,27 +471,31 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                                   isCompactHeight: isCompactHeight,
                                 ),
                               ),
-                              // Artist
-                              Text(
-                                _currentMediaRecord?.artist ?? '',
-                                style: NowPlayingLayout.artistStyle(context),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              SizedBox(
-                                height: NowPlayingLayout.gapBelowArtist(
-                                  isCompactHeight: isCompactHeight,
+                              if (_currentMediaRecord?.artist.isNotEmpty ??
+                                  false) ...[
+                                Text(
+                                  _currentMediaRecord?.artist ?? '',
+                                  style: NowPlayingLayout.artistStyle(context),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              ),
-                              // Album
-                              Text(
-                                _currentMediaRecord?.album ?? '',
-                                style: NowPlayingLayout.albumStyle(context),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              ],
+                              if (_currentMediaRecord?.album.isNotEmpty ??
+                                  false) ...[
+                                SizedBox(
+                                  height: NowPlayingLayout.gapBelowArtist(
+                                    isCompactHeight: isCompactHeight,
+                                  ),
+                                ),
+                                Text(
+                                  _currentMediaRecord?.album ?? '',
+                                  style: NowPlayingLayout.albumStyle(context),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
                               _buildTransportStatus(context),
                               SizedBox(
                                 height: NowPlayingLayout.gapAboveTransport(
@@ -527,22 +528,60 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                       ),
                     ),
                   ),
-                  if (showSideQueue) ...[
-                    VerticalDivider(width: 1, color: context.palette.border),
-                    ToastRegion(
-                      child: SizedBox(
-                        width: AppLayout.queuePanelWidth,
-                        child: QueuePanel(
-                          controller: widget.controller,
-                          onQueueFocus: (_) {},
-                          onClose: () =>
-                              setState(() => _sideQueueHidden = true),
-                          onAddFiles: widget.onAddQueueFiles ?? () {},
-                          onAddUrl: widget.onAddQueueUrl,
+                  if (wide)
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(end: showSideQueue ? 1.0 : 0.0),
+                      duration: AppMotion.scaled(
+                        context,
+                        showSideQueue
+                            ? AppMotion.panelEnter
+                            : AppMotion.panelExit,
+                      ),
+                      curve: AppMotion.panelEnterCurve,
+                      builder: (context, progress, panel) {
+                        if (progress == 0) return const SizedBox.shrink();
+                        return ClipRect(
+                          child: Align(
+                            widthFactor: progress,
+                            alignment: Alignment.centerLeft,
+                            child: panel,
+                          ),
+                        );
+                      },
+                      child: ExcludeFocus(
+                        excluding: !showSideQueue,
+                        child: IgnorePointer(
+                          ignoring: !showSideQueue,
+                          child: RepaintBoundary(
+                            child: SizedBox(
+                              width: AppLayout.queuePanelWidth + 1,
+                              child: Row(
+                                children: [
+                                  VerticalDivider(
+                                    width: 1,
+                                    color: context.palette.border,
+                                  ),
+                                  Expanded(
+                                    child: ToastRegion(
+                                      child: QueuePanel(
+                                        controller: widget.controller,
+                                        onQueueFocus: (_) {},
+                                        onClose: () => setState(
+                                          () => _sideQueueHidden = true,
+                                        ),
+                                        onAddFiles:
+                                            widget.onAddQueueFiles ?? () {},
+                                        onAddUrl: widget.onAddQueueUrl,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ],
                 ],
               ),
             ],
@@ -722,7 +761,11 @@ class _NowPlayingViewState extends State<NowPlayingView> {
           return FadeTransition(opacity: animation, child: child);
         },
         child: KeyedSubtree(
-          key: ValueKey<String>(_cachedArtworkPath ?? 'no-artwork'),
+          key: ValueKey((
+            _cachedArtworkPath,
+            _cachedArtwork != null,
+            _currentMediaRecord?.metadata.artworkUri,
+          )),
           child: SizedBox.expand(
             child: _cachedArtwork != null
                 ? Image.memory(

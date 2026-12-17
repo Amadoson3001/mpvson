@@ -170,8 +170,23 @@ class NowPlayingLayout {
           isCompactHeight: isCompactHeight,
         ) +
         titleRowHeight +
-        _textHeight(artistStyle(context), artist, textScaler, availableWidth) +
-        _textHeight(albumStyle(context), album, textScaler, availableWidth);
+        (artist.isEmpty
+            ? 0
+            : _textHeight(
+                artistStyle(context),
+                artist,
+                textScaler,
+                availableWidth,
+              )) +
+        (album.isEmpty
+            ? 0
+            : gapBelowArtist(isCompactHeight: isCompactHeight) +
+                  _textHeight(
+                    albumStyle(context),
+                    album,
+                    textScaler,
+                    availableWidth,
+                  ));
   }
 
   /// Height of the rows that never change with the text: the scroll padding,
@@ -199,7 +214,6 @@ class NowPlayingLayout {
         gapAboveArtwork(isCompactHeight: isCompactHeight) +
         gapBelowArtwork(isCompactHeight: isCompactHeight) +
         gapBelowTitle(isCompactHeight: isCompactHeight) +
-        gapBelowArtist(isCompactHeight: isCompactHeight) +
         gapAboveTransport(isCompactHeight: isCompactHeight) +
         controlBand;
   }

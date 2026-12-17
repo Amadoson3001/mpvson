@@ -146,7 +146,11 @@ class MediaLibraryRepositoryImpl extends MediaLibraryRepository {
       notifyListeners();
       // Changes made while the app was closed cannot be observed by watchers.
       if (_scanner != null && _folders.isNotEmpty) {
-        unawaited(_scanner!.scanAll().catchError((Object _) {}));
+        unawaited(
+          _scanner!
+              .scanAll(folders: _folders.map((f) => f.path).toList())
+              .catchError((Object _) {}),
+        );
       }
     } catch (e) {
       if (!_isDisposed) {
@@ -342,13 +346,46 @@ class MediaLibraryRepositoryImpl extends MediaLibraryRepository {
     _checkReady();
     await _database!.addPathsToPlaylist(playlistId, paths);
     notifyListeners();
-    if (_probeService != null) {
+    final probeService = _probeService;
+    if (probeService != null && paths.isNotEmpty) {
       unawaited(
         Future(() async {
-          for (final path in paths) {
-            try {
-              await probeMedia(path);
-            } catch (_) {}
+          final updates = <MediaEnrichmentData>[];
+          const batchConcurrency = 4;
+          var index = 0;
+          Future<void> worker() async {
+            while (index < paths.length) {
+              if (_isDisposed) return;
+              final path = paths[index++];
+              try {
+                final result = await probeService.probe(path);
+                if (_isDisposed) return;
+                updates.add(
+                  MediaEnrichmentData(
+                    canonicalSource: result.canonicalSource,
+                    kind: result.kind,
+                    metadata: result.metadata,
+                    fileSize: result.fileSize,
+                    modifiedAt: result.modifiedAt,
+                  ),
+                );
+              } catch (_) {}
+            }
+          }
+
+          await Future.wait(
+            List<Future<void>>.generate(
+              paths.length < batchConcurrency ? paths.length : batchConcurrency,
+              (_) => worker(),
+            ),
+          );
+          final db = _database;
+          if (_isDisposed || db == null || db.isClosed || updates.isEmpty) {
+            return;
+          }
+          await db.batchUpdateMetadata(updates);
+          if (!_isDisposed) {
+            notifyListeners();
           }
         }),
       );

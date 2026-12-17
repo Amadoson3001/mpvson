@@ -19,6 +19,7 @@ import 'settings_library_section.dart';
 import 'settings_playback_section.dart';
 import 'settings_player_controls_section.dart';
 import 'settings_shared_widgets.dart' show SettingsIconChip;
+import 'settings_transition.dart';
 import 'settings_shortcuts_section.dart';
 import 'settings_update_section.dart';
 
@@ -113,14 +114,9 @@ class _SettingsDialogViewState extends State<SettingsDialogView> {
       ? SettingsSection.mediaLibrary
       : SettingsSection.appearance;
 
-  int _previousIndex = 0;
-
   void _selectSection(SettingsSection section) {
     if (_section == section) return;
-    setState(() {
-      _previousIndex = _section.index;
-      _section = section;
-    });
+    setState(() => _section = section);
   }
 
   @override
@@ -142,7 +138,6 @@ class _SettingsDialogViewState extends State<SettingsDialogView> {
     );
     final pane = SettingsContentPane(
       section: _section,
-      previousIndex: _previousIndex,
       controller: widget.controller,
       updates: widget.updates,
       engineUpdates: widget.engineUpdates,
@@ -345,19 +340,17 @@ class SettingsNavigation extends StatelessWidget {
         child: Stack(
           children: [
             if (indicatorTop != null)
-              AnimatedPositioned(
-                duration: AppMotion.duration(context, AppMotion.spatialDefault),
-                curve: AppMotion.spatialProgressCurve,
-                top: indicatorTop,
+              Positioned(
+                top: 0,
                 left: 0,
                 right: 0,
                 height: _navItemHeight,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: palette.accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(AppRadii.artwork),
-                    ),
+                child: AnimatedSlide(
+                  key: const ValueKey('settings-selection'),
+                  offset: Offset(0, indicatorTop / _navItemHeight),
+                  duration: AppMotion.duration(context, AppMotion.reveal),
+                  curve: AppMotion.standardCurve,
+                  child: IgnorePointer(
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Container(
@@ -402,9 +395,9 @@ class SettingsNavigationItem extends StatelessWidget {
     final color = selected ? palette.text : palette.muted;
     final labelStyle = palette.rowPrimary.copyWith(
       color: color,
-      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+      fontWeight: FontWeight.w500,
     );
-    final duration = AppMotion.duration(context, AppMotion.standard);
+    final duration = AppMotion.duration(context, AppMotion.reveal);
 
     return Semantics(
       selected: selected,
@@ -415,19 +408,19 @@ class SettingsNavigationItem extends StatelessWidget {
           onTap: onPressed,
           borderRadius: radius,
           hoverColor: palette.hover.withValues(alpha: selected ? 0.0 : 0.5),
-          splashColor: palette.accent.withValues(alpha: 0.10),
+          splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           child: AnimatedContainer(
             duration: duration,
             curve: AppMotion.standardCurve,
             padding: EdgeInsets.only(
-              left: wide ? 14 : 14,
+              left: 14,
               right: 12,
               top: wide ? 0 : 8,
               bottom: wide ? 0 : 8,
             ),
             decoration: BoxDecoration(
-              color: !wide && selected
+              color: selected
                   ? palette.accent.withValues(alpha: 0.14)
                   : Colors.transparent,
               borderRadius: radius,
@@ -476,7 +469,6 @@ class SettingsContentPane extends StatelessWidget {
   const SettingsContentPane({
     super.key,
     required this.section,
-    this.previousIndex = 0,
     required this.controller,
     required this.updates,
     required this.engineUpdates,
@@ -490,7 +482,6 @@ class SettingsContentPane extends StatelessWidget {
   });
 
   final SettingsSection section;
-  final int previousIndex;
   final PlayerController controller;
   final UpdateService updates;
   final EngineUpdateService engineUpdates;
@@ -507,18 +498,12 @@ class SettingsContentPane extends StatelessWidget {
     final palette = context.palette;
     return ColoredBox(
       color: palette.background,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AnimatedSwitcher(
-            duration: AppMotion.duration(context, AppMotion.standard),
-            switchInCurve: AppMotion.enter,
-            layoutBuilder: (current, previous) => Stack(
-              alignment: Alignment.topLeft,
-              children: [...previous, ?current],
-            ),
-            child: Padding(
-              key: ValueKey<SettingsSection>(section),
+      child: SettingsTransition(
+        section: section,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
               padding: const EdgeInsets.fromLTRB(28, 24, 28, 12),
               child: Align(
                 alignment: Alignment.topLeft,
@@ -552,15 +537,7 @@ class SettingsContentPane extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-          Expanded(
-            child: AppSectionReveal(
-              key: ValueKey<SettingsSection>(section),
-              duration: AppMotion.emphasized,
-              beginOffset: Offset(
-                0,
-                section.index >= previousIndex ? 0.03 : -0.03,
-              ),
+            Expanded(
               child: switch (section) {
                 SettingsSection.appearance => AppearanceSettingsSection(
                   controller: controller,
@@ -603,8 +580,8 @@ class SettingsContentPane extends StatelessWidget {
                 ),
               },
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

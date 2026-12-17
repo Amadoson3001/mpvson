@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 
+import '../../../domain/models/media_catalog.dart';
 import '../../../domain/models/media_entry.dart';
 import '../../../domain/models/media_thumbnail.dart';
 import '../../../utils/format.dart';
@@ -137,12 +138,16 @@ class _QueuePanelState extends State<QueuePanel> {
                               children: [
                                 const Icon(Icons.queue_music_rounded, size: 20),
                                 const SizedBox(width: 8),
-                                Text(
-                                  'Queue',
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                Flexible(
+                                  child: Text(
+                                    'Queue',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                                 const SizedBox(width: 9),
                                 _QueueCount(count: queue.length),
@@ -1183,11 +1188,12 @@ class _QueueThumbnail extends StatelessWidget {
                           snapshot.hasError ? 'error' : 'empty',
                         ),
                 ),
-                Positioned(
-                  right: 4,
-                  bottom: 4,
-                  child: _badge(context, duration),
-                ),
+                if (playing || duration > Duration.zero)
+                  Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: _badge(context, duration),
+                  ),
               ],
             ),
           ),
@@ -1217,7 +1223,7 @@ class _QueueThumbnail extends StatelessWidget {
                   semanticLabel: 'Now playing',
                 )
               : Text(
-                  duration > Duration.zero ? formatTime(duration) : '--:--',
+                  formatTime(duration),
                   maxLines: 1,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: AppColors.onStage,
@@ -1236,7 +1242,9 @@ class _QueueThumbnail extends StatelessWidget {
     color: context.palette.deepBackground,
     child: Center(
       child: Icon(
-        Icons.movie_outlined,
+        MediaCatalog.kindFromExtension(entry.path).isAudio
+            ? Icons.music_note_rounded
+            : Icons.movie_outlined,
         size: 23,
         color: context.palette.muted.withValues(alpha: 0.75),
       ),
@@ -1254,38 +1262,42 @@ class _QueueEmpty extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            hasQueue ? Icons.search_off_rounded : Icons.queue_play_next_rounded,
-            color: context.palette.muted,
-            size: 26,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            hasQueue ? 'No matches' : 'Queue is empty',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: context.palette.secondaryText,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              hasQueue
+                  ? Icons.search_off_rounded
+                  : Icons.queue_play_next_rounded,
+              color: context.palette.muted,
+              size: 26,
             ),
-          ),
-          if (hasQueue && onClearSearch != null) ...[
-            const SizedBox(height: 4),
-            TextButton(
-              onPressed: onClearSearch,
-              child: const Text('Clear search'),
-            ),
-          ],
-          if (!hasQueue) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 10),
             Text(
-              'Add a video or drop one into the player.',
+              hasQueue ? 'No matches' : 'Queue is empty',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: context.palette.secondaryText,
+              ),
             ),
+            if (hasQueue && onClearSearch != null) ...[
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: onClearSearch,
+                child: const Text('Clear search'),
+              ),
+            ],
+            if (!hasQueue) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Add files or drop music or videos here.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     ),
   );
@@ -1315,11 +1327,10 @@ class _QueueFooter extends StatelessWidget {
     decoration: BoxDecoration(
       border: Border(top: BorderSide(color: context.palette.border)),
     ),
-    child: OverflowBar(
-      alignment: MainAxisAlignment.spaceBetween,
-      overflowAlignment: OverflowBarAlignment.end,
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
       spacing: 4,
-      overflowSpacing: 2,
+      runSpacing: 2,
       children: [
         TextButton.icon(
           key: const ValueKey('queue-add-files'),

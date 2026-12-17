@@ -121,6 +121,23 @@ class MediaEntry {
     }
   }
 
+  static bool _startsWithFileScheme(String value) {
+    if (value.length < 5) return false;
+    return (value.codeUnitAt(0) | 0x20) == 0x66 /* 'f' */ &&
+        (value.codeUnitAt(1) | 0x20) == 0x69 /* 'i' */ &&
+        (value.codeUnitAt(2) | 0x20) == 0x6C /* 'l' */ &&
+        (value.codeUnitAt(3) | 0x20) == 0x65 /* 'e' */ &&
+        value.codeUnitAt(4) == 0x3A /* ':' */;
+  }
+
+  static bool _isAsciiDriveLetterAt(String value, int index) {
+    if (index + 1 >= value.length) return false;
+    final letter = value.codeUnitAt(index) | 0x20;
+    return letter >= 0x61 /* 'a' */ &&
+        letter <= 0x7A /* 'z' */ &&
+        value.codeUnitAt(index + 1) == 0x3A /* ':' */;
+  }
+
   /// Converts local file paths and file URIs to normalized absolute filesystem
   /// paths, while preserving http and https URLs untouched.
   static String normalizeSourcePath(String source) {
@@ -128,32 +145,39 @@ class MediaEntry {
     if (isNetworkUrl(trimmed)) {
       return trimmed;
     }
+    return normalizeLocalSourcePath(trimmed);
+  }
 
+  /// Normalizes a pre-trimmed non-network local path or `file:` URI.
+  static String normalizeLocalSourcePath(String trimmed) {
     var filePath = stripLongPathPrefix(trimmed);
-    final uri = Uri.tryParse(filePath);
-    if (uri != null && uri.scheme.toLowerCase() == 'file') {
-      try {
-        filePath = uri.toFilePath(windows: Platform.isWindows);
-      } on UnsupportedError {
-        filePath = uri.path;
-        if (Platform.isWindows &&
-            filePath.startsWith('/') &&
-            filePath.length > 2 &&
-            filePath[2] == ':') {
-          filePath = filePath.substring(1);
+    if (_startsWithFileScheme(filePath)) {
+      final uri = Uri.tryParse(filePath);
+      if (uri != null && uri.scheme.toLowerCase() == 'file') {
+        try {
+          filePath = uri.toFilePath(windows: Platform.isWindows);
+        } on UnsupportedError {
+          filePath = uri.path;
+          if (Platform.isWindows &&
+              filePath.startsWith('/') &&
+              filePath.length > 2 &&
+              filePath[2] == ':') {
+            filePath = filePath.substring(1);
+          }
         }
+        filePath = stripLongPathPrefix(filePath);
       }
-      filePath = stripLongPathPrefix(filePath);
     }
 
     if (Platform.isWindows &&
-        filePath.startsWith('/') &&
         filePath.length > 2 &&
-        RegExp(r'^[a-zA-Z]:').hasMatch(filePath.substring(1))) {
+        filePath.codeUnitAt(0) == 0x2F /* '/' */ &&
+        _isAsciiDriveLetterAt(filePath, 1)) {
       filePath = filePath.substring(1);
     }
 
-    return p.normalize(p.absolute(filePath));
+    final resolved = p.isAbsolute(filePath) ? filePath : p.absolute(filePath);
+    return p.normalize(resolved);
   }
 
   /// Returns a stable key for a source, independent of its queue occurrence.

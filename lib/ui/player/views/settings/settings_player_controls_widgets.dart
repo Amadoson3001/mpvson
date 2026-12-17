@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../domain/models/player_controls_preferences.dart';
+import '../../../core/app_motion.dart';
 import '../../player_controller.dart';
 
 class StylePresetCard extends StatelessWidget {
@@ -34,7 +35,7 @@ class StylePresetCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+            duration: AppMotion.duration(context, AppMotion.standard),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: selected
@@ -47,7 +48,7 @@ class StylePresetCard extends StatelessWidget {
                 color: selected
                     ? accent
                     : theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-                width: selected ? 1.8 : 1,
+                width: 1.5,
               ),
               boxShadow: selected
                   ? [

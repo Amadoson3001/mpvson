@@ -47,8 +47,7 @@ class AudioVolumeControl extends StatefulWidget {
     required bool showPercent,
   }) {
     final slider = compact ? compactSliderWidth : sliderWidth;
-    final percent = showPercent ? percentWidth + 8 : 0;
-    return muteExtent + slider + percent;
+    return slider + (showPercent ? 2 * (percentWidth + 8) : muteExtent);
   }
 
   final PlayerController controller;
@@ -153,6 +152,11 @@ class _AudioVolumeControlState extends State<AudioVolumeControl> {
             ? Icons.volume_down_rounded
             : Icons.volume_up_rounded;
 
+        final labelSize = context.palette.metadata.fontSize ?? 12;
+        final readoutWidth =
+            AudioVolumeControl.percentWidth *
+            (MediaQuery.textScalerOf(context).scale(labelSize) / labelSize)
+                .clamp(1.0, double.infinity);
         return Listener(
           behavior: HitTestBehavior.opaque,
           onPointerSignal: _handleWheel,
@@ -160,7 +164,9 @@ class _AudioVolumeControlState extends State<AudioVolumeControl> {
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                width: widget.showPercent ? 52 : AudioVolumeControl.muteExtent,
+                width: widget.showPercent
+                    ? readoutWidth + 8
+                    : AudioVolumeControl.muteExtent,
                 height: AudioVolumeControl.muteExtent,
                 child: Align(
                   alignment: widget.showPercent
@@ -199,6 +205,8 @@ class _AudioVolumeControlState extends State<AudioVolumeControl> {
                         value: volume,
                         min: 0,
                         max: 100,
+                        semanticFormatterCallback: (value) =>
+                            'Volume ${value.round()} percent',
                         onChangeStart: _onDragStart,
                         onChanged: _onDragChanged,
                         onChangeEnd: _onDragEnd,
@@ -210,9 +218,10 @@ class _AudioVolumeControlState extends State<AudioVolumeControl> {
               if (widget.showPercent) ...[
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: AudioVolumeControl.percentWidth,
+                  width: readoutWidth,
                   child: Text(
                     '${volume.round()}%',
+                    maxLines: 1,
                     textAlign: TextAlign.right,
                     style: context.palette.metadata.copyWith(
                       color: context.palette.primaryText.withValues(

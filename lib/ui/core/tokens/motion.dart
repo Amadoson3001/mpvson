@@ -212,7 +212,7 @@ abstract final class AppMotion {
   }
 
   static bool reduce(BuildContext context) =>
-      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   /// Reduced motion or constrained CPU/GPU/RAM hardware. Decorative scale,
   /// blur and multi-layer transitions are skipped without changing layout.
@@ -252,7 +252,7 @@ abstract final class AppMotion {
 ///
 /// The child is revealed once over [duration], fading in while scaling from
 /// [beginScale] to its natural size. Reduced-motion or low-power settings
-/// render the child directly, with no opacity or transform animation.
+/// settle immediately without remounting the child.
 class AppMotionReveal extends StatefulWidget {
   const AppMotionReveal({
     super.key,
@@ -325,8 +325,7 @@ class _AppMotionRevealState extends State<AppMotionReveal>
 
   @override
   Widget build(BuildContext context) {
-    if (_skipMotion) return widget.child;
-
+    // Keep the same element tree when motion preferences change.
     return FadeTransition(
       opacity: _curved,
       // Keep controls usable during the brief opening fade.
@@ -413,8 +412,7 @@ class _AppSectionRevealState extends State<AppSectionReveal>
 
   @override
   Widget build(BuildContext context) {
-    if (_skipMotion) return widget.child;
-
+    // Keep the same element tree when motion preferences change.
     return FadeTransition(
       opacity: _curved,
       alwaysIncludeSemantics: true,
@@ -448,10 +446,11 @@ Future<T?> showMorphDialog<T>({
           MaterialLocalizations,
         )?.modalBarrierDismissLabel ??
         'Close dialog',
-    transitionDuration: AppMotion.scaled(context, AppMotion.spatialFast),
+    transitionDuration: AppMotion.lowPower(context)
+        ? Duration.zero
+        : AppMotion.scaled(context, AppMotion.spatialFast),
     pageBuilder: (context, animation, secondaryAnimation) => builder(context),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
-      if (AppMotion.lowPower(context)) return child;
       return _MorphDialogTransition(
         animation: animation,
         anchor: anchor,

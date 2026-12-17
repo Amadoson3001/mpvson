@@ -3,9 +3,11 @@ part of 'library_database.dart';
 /// Schema version tracked in PRAGMA user_version.
 ///
 /// Version 2 describes the FTS5 external-content search table with
-/// album_artist and path columns; version 0 (or 1) marks a database that still
-/// needs the migration (or was left mid-migration by a crash).
-const int _currentSchemaVersion = 3;
+/// album_artist and path columns; version 3 added video metadata columns;
+/// version 4 replaces dead composite indexes with compact partial indexes
+/// matching real query predicates and adds a WHEN guard to the FTS5 update
+/// trigger so non-text metadata enrichment skips FTS5 churn.
+const int _currentSchemaVersion = 4;
 
 int _readUserVersion(Database db) {
   final rows = db.select('PRAGMA user_version;');
@@ -14,7 +16,6 @@ int _readUserVersion(Database db) {
 
 void _initializeSchema(Database db) {
   if (_readUserVersion(db) >= _currentSchemaVersion) {
-    _createSchema(db);
     return;
   }
 
@@ -73,6 +74,32 @@ void _initializeSchema(Database db) {
             'ALTER TABLE media ADD COLUMN ${entry.key} ${entry.value}',
           );
         }
+      }
+    }
+
+    if (userVersion < 4) {
+      const legacyIndexes = <String>[
+        'idx_media_kind',
+        'idx_media_album',
+        'idx_media_is_favorite',
+        'idx_media_is_available',
+        'idx_media_added_at',
+        'idx_media_title',
+        'idx_media_last_played',
+        'idx_media_kind_added_at',
+        'idx_media_library_kind_added_at',
+        'idx_media_album_track',
+        'idx_media_lib_avail_kind_added',
+        'idx_media_lib_avail_kind_title',
+        'idx_media_lib_avail_kind_artist',
+        'idx_media_lib_avail_kind_album',
+        'idx_media_lib_avail_kind_last_played',
+        'idx_media_lib_avail_kind_play_count',
+        'idx_media_lib_avail_kind_duration',
+        'idx_media_lib_avail_kind_year',
+      ];
+      for (final indexName in legacyIndexes) {
+        db.execute('DROP INDEX IF EXISTS $indexName;');
       }
     }
 
@@ -171,26 +198,17 @@ void _createSchema(Database db) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_media_path ON media(path);
-    CREATE INDEX IF NOT EXISTS idx_media_kind ON media(kind);
     CREATE INDEX IF NOT EXISTS idx_media_artist ON media(artist);
-    CREATE INDEX IF NOT EXISTS idx_media_album ON media(album);
-    CREATE INDEX IF NOT EXISTS idx_media_is_favorite ON media(is_favorite);
-    CREATE INDEX IF NOT EXISTS idx_media_is_available ON media(is_available);
-    CREATE INDEX IF NOT EXISTS idx_media_added_at ON media(added_at);
-    CREATE INDEX IF NOT EXISTS idx_media_title ON media(title COLLATE NOCASE);
-    CREATE INDEX IF NOT EXISTS idx_media_last_played ON media(last_played_at);
-    CREATE INDEX IF NOT EXISTS idx_media_kind_added_at ON media(kind, added_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_media_library_kind_added_at ON media(is_in_library, kind, added_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_media_album_track ON media(album, track_number);
     CREATE INDEX IF NOT EXISTS idx_media_album_disc_track ON media(album, disc_number, track_number);
-    CREATE INDEX IF NOT EXISTS idx_media_lib_avail_kind_added ON media(is_in_library, is_available, kind, added_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_media_lib_avail_kind_title ON media(is_in_library, is_available, kind, title COLLATE NOCASE);
-    CREATE INDEX IF NOT EXISTS idx_media_lib_avail_kind_artist ON media(is_in_library, is_available, kind, artist COLLATE NOCASE, track_number);
-    CREATE INDEX IF NOT EXISTS idx_media_lib_avail_kind_album ON media(is_in_library, is_available, kind, album COLLATE NOCASE, disc_number, track_number);
-    CREATE INDEX IF NOT EXISTS idx_media_lib_avail_kind_last_played ON media(is_in_library, is_available, kind, last_played_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_media_lib_avail_kind_play_count ON media(is_in_library, is_available, kind, play_count DESC);
-    CREATE INDEX IF NOT EXISTS idx_media_lib_avail_kind_duration ON media(is_in_library, is_available, kind, duration_ms);
-    CREATE INDEX IF NOT EXISTS idx_media_lib_avail_kind_year ON media(is_in_library, is_available, kind, year DESC);
+    CREATE INDEX IF NOT EXISTS idx_media_lib_kind_added ON media(kind, added_at DESC) WHERE is_in_library = 1;
+    CREATE INDEX IF NOT EXISTS idx_media_lib_kind_title ON media(kind, title COLLATE NOCASE) WHERE is_in_library = 1;
+    CREATE INDEX IF NOT EXISTS idx_media_lib_kind_artist ON media(kind, artist COLLATE NOCASE, track_number) WHERE is_in_library = 1;
+    CREATE INDEX IF NOT EXISTS idx_media_lib_kind_album ON media(kind, album COLLATE NOCASE, disc_number, track_number) WHERE is_in_library = 1;
+    CREATE INDEX IF NOT EXISTS idx_media_lib_kind_last_played ON media(kind, last_played_at DESC) WHERE is_in_library = 1 AND last_played_at IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_media_lib_kind_play_count ON media(kind, play_count DESC) WHERE is_in_library = 1;
+    CREATE INDEX IF NOT EXISTS idx_media_lib_kind_duration ON media(kind, duration_ms) WHERE is_in_library = 1;
+    CREATE INDEX IF NOT EXISTS idx_media_lib_kind_year ON media(kind, year DESC) WHERE is_in_library = 1;
+    CREATE INDEX IF NOT EXISTS idx_media_lib_favorite_kind_added ON media(kind, added_at DESC) WHERE is_in_library = 1 AND is_favorite = 1;
 
     CREATE TABLE IF NOT EXISTS playlists (
       id TEXT PRIMARY KEY,
@@ -233,7 +251,13 @@ void _createSchema(Database db) {
     END;
 
     DROP TRIGGER IF EXISTS media_au;
-    CREATE TRIGGER media_au AFTER UPDATE OF title, artist, album_artist, album, path ON media BEGIN
+    CREATE TRIGGER media_au AFTER UPDATE OF title, artist, album_artist, album, path ON media
+    WHEN old.title IS NOT new.title
+      OR old.artist IS NOT new.artist
+      OR old.album_artist IS NOT new.album_artist
+      OR old.album IS NOT new.album
+      OR old.path IS NOT new.path
+    BEGIN
       INSERT INTO media_fts(media_fts, rowid, title, artist, album_artist, album, path)
       VALUES('delete', old.rowid, old.title, old.artist, old.album_artist, old.album, old.path);
       INSERT INTO media_fts(rowid, title, artist, album_artist, album, path)

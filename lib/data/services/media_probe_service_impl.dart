@@ -59,6 +59,10 @@ class CancellationToken {
       _listeners.add(listener);
     }
   }
+
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
 }
 
 /// Extraction boundary for media probing, supporting pluggable or mocked engines.
@@ -270,13 +274,7 @@ class MediaKitProbeEngine implements MediaProbeEngine {
           final durationSub = activePlayer.stream.duration.listen(
             (_) => completeIfReady(),
           );
-          Timer? cancelPoll;
-          if (cancellationToken != null) {
-            cancelPoll = Timer.periodic(
-              const Duration(milliseconds: 50),
-              (_) => completeIfReady(),
-            );
-          }
+          cancellationToken?.addListener(completeIfReady);
           try {
             // Re-check once after attaching listeners to close the microtask
             // window between the initial check and stream subscription.
@@ -285,7 +283,7 @@ class MediaKitProbeEngine implements MediaProbeEngine {
               await readyCompleter.future.timeout(waitLimit, onTimeout: () {});
             }
           } finally {
-            cancelPoll?.cancel();
+            cancellationToken?.removeListener(completeIfReady);
             await tracksSub.cancel();
             await durationSub.cancel();
           }
@@ -673,6 +671,11 @@ class MediaProbeServiceImpl implements MediaProbeService {
   final Map<String, DateTime> _artworkFailures = <String, DateTime>{};
   static const int _maximumArtworkFailureEntries = 512;
   static const Duration _artworkFailureTtl = Duration(minutes: 10);
+  static const Duration _nearbyArtworkNegativeTtl = Duration(seconds: 30);
+  static final RegExp _nonAlnumPattern = RegExp(r'[^a-z0-9]');
+  static final RegExp _yearCenturyPattern = RegExp(r'\b(19\d{2}|20\d{2})\b');
+  static final RegExp _yearFourDigitsPattern = RegExp(r'\d{4}');
+  static final RegExp _leadingDigitsPattern = RegExp(r'^\s*(\d+)');
 
   /// How old an on-disk artwork cache file may become before the startup
   /// prune removes it.
@@ -680,11 +683,14 @@ class MediaProbeServiceImpl implements MediaProbeService {
 
   final LinkedHashMap<String, _ArtworkCacheRecord> _artworkCache =
       LinkedHashMap<String, _ArtworkCacheRecord>();
+  final LinkedHashMap<String, DateTime> _nearbyArtworkNegativeCache =
+      LinkedHashMap<String, DateTime>();
   int _currentCacheBytes = 0;
 
   int _nextRequestId = 0;
   bool _disposed = false;
   Directory? _resolvedCacheDir;
+  Future<Directory>? _cacheDirFuture;
 
   /// Distinguishes media kind based on file extension and stream tracks.
   static MediaKind classifyMediaKind(
@@ -735,7 +741,7 @@ class MediaProbeServiceImpl implements MediaProbeService {
     final normalized = <String, String>{};
     for (final entry in rawTags.entries) {
       final key = entry.key.trim().toLowerCase();
-      final stripped = key.replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final stripped = key.replaceAll(_nonAlnumPattern, '');
       final val = entry.value.trim();
       if (val.isEmpty) continue;
       normalized[key] = val;
@@ -746,9 +752,7 @@ class MediaProbeServiceImpl implements MediaProbeService {
 
     String? lookup(List<String> keys) {
       for (final k in keys) {
-        final lower = k.toLowerCase();
-        final stripped = lower.replaceAll(RegExp(r'[^a-z0-9]'), '');
-        final val = normalized[lower] ?? normalized[stripped];
+        final val = normalized[k];
         if (val != null && val.isNotEmpty) return val;
       }
       return null;
@@ -861,11 +865,11 @@ class MediaProbeServiceImpl implements MediaProbeService {
 
   static int? _parseYear(String? dateStr) {
     if (dateStr == null) return null;
-    final match = RegExp(r'\b(19\d{2}|20\d{2})\b').firstMatch(dateStr);
+    final match = _yearCenturyPattern.firstMatch(dateStr);
     if (match != null) {
       return int.tryParse(match.group(0)!);
     }
-    final digits = RegExp(r'\d{4}').firstMatch(dateStr);
+    final digits = _yearFourDigitsPattern.firstMatch(dateStr);
     if (digits != null) {
       return int.tryParse(digits.group(0)!);
     }
@@ -874,52 +878,58 @@ class MediaProbeServiceImpl implements MediaProbeService {
 
   static int? _parseFirstInt(String? str) {
     if (str == null) return null;
-    final match = RegExp(r'^\s*(\d+)').firstMatch(str);
+    final match = _leadingDigitsPattern.firstMatch(str);
     if (match != null) {
       return int.tryParse(match.group(1)!);
     }
     return null;
   }
 
-  /// Locates nearby cover, front, or folder artwork files in the same directory.
+  /// Locates nearby cover, front, or folder artwork files in the same directory
+  /// using a single directory listing pass instead of 25 sequential `exists()`
+  /// syscalls.
   static Future<File?> findNearbyArtwork(String mediaFilePath) async {
-    final file = File(mediaFilePath);
-    final parentDir = file.parent;
-    if (!await parentDir.exists()) return null;
-
+    final parentDir = File(mediaFilePath).parent;
     const names = ['cover', 'front', 'folder', 'album', 'art'];
     final extensions = MediaCatalog.imageExtensions;
 
-    // 1. Direct match
-    for (final name in names) {
-      for (final ext in extensions) {
-        final candidate = File(p.join(parentDir.path, '$name.$ext'));
-        if (await candidate.exists()) {
-          return candidate;
-        }
-      }
-    }
+    File? bestExact;
+    var bestExactRank = names.length;
+    File? bestPrefix;
+    var bestPrefixRank = names.length;
 
-    // 2. Directory enumeration for case-insensitive and prefix match
     try {
       await for (final entry in parentDir.list(followLinks: false)) {
         if (entry is! File) continue;
-        final base = p.basenameWithoutExtension(entry.path).toLowerCase();
-        final ext = p.extension(entry.path).toLowerCase().replaceFirst('.', '');
+        final rawExt = p.extension(entry.path);
+        if (rawExt.length <= 1) continue;
+        final ext = rawExt.substring(1).toLowerCase();
         if (!extensions.contains(ext)) continue;
-        if (names.any(
-          (name) =>
-              base == name ||
-              base.startsWith('$name-') ||
-              base.startsWith('${name}_') ||
-              base.startsWith('$name '),
-        )) {
-          return entry;
+        final base = p.basenameWithoutExtension(entry.path).toLowerCase();
+        for (var i = 0; i < names.length; i++) {
+          final name = names[i];
+          if (base == name) {
+            if (i < bestExactRank) {
+              bestExactRank = i;
+              bestExact = entry;
+            }
+            break;
+          }
+          if (bestExact == null &&
+              i < bestPrefixRank &&
+              (base.startsWith('$name-') ||
+                  base.startsWith('${name}_') ||
+                  base.startsWith('$name '))) {
+            bestPrefixRank = i;
+            bestPrefix = entry;
+            break;
+          }
         }
+        if (bestExactRank == 0) return bestExact;
       }
     } catch (_) {}
 
-    return null;
+    return bestExact ?? bestPrefix;
   }
 
   @override
@@ -946,8 +956,23 @@ class MediaProbeServiceImpl implements MediaProbeService {
       cancellationToken: token,
     );
 
-    _pendingProbes.add(request);
-    _pendingProbes.sort();
+    // Binary insertion keeps `_pendingProbes` sorted in O(log N) comparisons
+    // (and O(1) fast-path when appending equal/lower priority FIFO items).
+    if (_pendingProbes.isEmpty || _pendingProbes.last.compareTo(request) <= 0) {
+      _pendingProbes.add(request);
+    } else {
+      var low = 0;
+      var high = _pendingProbes.length;
+      while (low < high) {
+        final mid = (low + high) >> 1;
+        if (_pendingProbes[mid].compareTo(request) <= 0) {
+          low = mid + 1;
+        } else {
+          high = mid;
+        }
+      }
+      _pendingProbes.insert(low, request);
+    }
     _pumpProbes();
 
     return completer.future;
@@ -1009,7 +1034,13 @@ class MediaProbeServiceImpl implements MediaProbeService {
       String? artworkUri;
       if (isAudioHint || hasArtwork) {
         try {
-          artworkUri = await resolveArtwork(request.filePath);
+          artworkUri = await _resolveArtworkCoalesced(
+            request.filePath,
+            embeddedOnly: false,
+            preloadedStat: stat,
+            preExtractedArtwork: info?.embeddedArtworkBytes,
+            hasPreExtractedResult: info != null && !hasArtwork,
+          );
         } catch (_) {
           // Missing or unsupported artwork must not prevent indexing.
         }
@@ -1050,10 +1081,26 @@ class MediaProbeServiceImpl implements MediaProbeService {
 
   @override
   Future<String?> resolveArtwork(String filePath, {bool embeddedOnly = false}) {
+    return _resolveArtworkCoalesced(filePath, embeddedOnly: embeddedOnly);
+  }
+
+  Future<String?> _resolveArtworkCoalesced(
+    String filePath, {
+    required bool embeddedOnly,
+    FileStat? preloadedStat,
+    Uint8List? preExtractedArtwork,
+    bool hasPreExtractedResult = false,
+  }) {
     final key = '${p.canonicalize(filePath)}|$embeddedOnly';
     final active = _artworkRequests[key];
     if (active != null) return active;
-    final future = _resolveArtwork(filePath, embeddedOnly: embeddedOnly);
+    final future = _resolveArtwork(
+      filePath,
+      embeddedOnly: embeddedOnly,
+      preloadedStat: preloadedStat,
+      preExtractedArtwork: preExtractedArtwork,
+      hasPreExtractedResult: hasPreExtractedResult,
+    );
     _artworkRequests[key] = future;
     return future.whenComplete(() {
       if (identical(_artworkRequests[key], future)) {
@@ -1065,13 +1112,20 @@ class MediaProbeServiceImpl implements MediaProbeService {
   Future<String?> _resolveArtwork(
     String filePath, {
     required bool embeddedOnly,
+    FileStat? preloadedStat,
+    Uint8List? preExtractedArtwork,
+    bool hasPreExtractedResult = false,
   }) async {
     if (_disposed) return null;
 
-    final file = File(filePath);
-    if (!await file.exists()) return null;
-
-    final stat = await file.stat();
+    FileStat stat;
+    if (preloadedStat != null) {
+      if (preloadedStat.type == FileSystemEntityType.notFound) return null;
+      stat = preloadedStat;
+    } else {
+      stat = await File(filePath).stat();
+      if (stat.type == FileSystemEntityType.notFound) return null;
+    }
     final cacheDir = await _getArtworkCacheDirectory();
 
     // Cache key derived from file path and modification timestamp. The
@@ -1112,11 +1166,15 @@ class MediaProbeServiceImpl implements MediaProbeService {
     _activeArtworkTokens.add(token);
 
     try {
-      // 2. Try embedded artwork first
-      Uint8List? rawBytes = await _engine.extractEmbeddedArtwork(
-        filePath,
-        cancellationToken: token,
-      );
+      // 2. Reuse embedded artwork already extracted during inspect() when
+      // available so we never parse the same audio container twice.
+      Uint8List? rawBytes = preExtractedArtwork;
+      if ((rawBytes == null || rawBytes.isEmpty) && !hasPreExtractedResult) {
+        rawBytes = await _engine.extractEmbeddedArtwork(
+          filePath,
+          cancellationToken: token,
+        );
+      }
 
       // 3. Fallback to nearby artwork if not embedded-only
       if ((rawBytes == null || rawBytes.isEmpty) && !embeddedOnly) {
@@ -1144,13 +1202,12 @@ class MediaProbeServiceImpl implements MediaProbeService {
         return null;
       }
 
-      // 5. Save normalized artwork in application-cache directory. The temp
-      // name is mode-specific so concurrent embedded-only and full lookups
-      // cannot clobber each other's temp file.
+      // 5. Save normalized artwork in application-cache directory (best-effort
+      // cache file; no forced fsync required on every write).
       final tempFile = File(
         p.join(cacheDir.path, '${_diskKeyFor(effectiveKey)}.tmp'),
       );
-      await tempFile.writeAsBytes(normalizedBytes, flush: true);
+      await tempFile.writeAsBytes(normalizedBytes);
       final finalFile = await tempFile.rename(diskFile.path);
 
       _clearArtworkFailure(effectiveKey);
@@ -1170,15 +1227,27 @@ class MediaProbeServiceImpl implements MediaProbeService {
     final directory = p.dirname(filePath);
     final active = _nearbyArtworkLookups[directory];
     if (active != null) return active;
+    final negativeAt = _nearbyArtworkNegativeCache[directory];
+    if (negativeAt != null) {
+      if (DateTime.now().isBefore(negativeAt.add(_nearbyArtworkNegativeTtl))) {
+        return Future<File?>.value(null);
+      }
+      _nearbyArtworkNegativeCache.remove(directory);
+    }
     if (_nearbyArtworkLookups.length >= _maximumNearbyArtworkDirectories) {
       _nearbyArtworkLookups.remove(_nearbyArtworkLookups.keys.first);
     }
     late final Future<File?> lookup;
     lookup = findNearbyArtwork(filePath).then((file) {
-      // Missing artwork can be added later, so only positive directory
-      // lookups are retained.
       if (file == null && identical(_nearbyArtworkLookups[directory], lookup)) {
         _nearbyArtworkLookups.remove(directory);
+        if (_nearbyArtworkNegativeCache.length >=
+            _maximumNearbyArtworkDirectories) {
+          _nearbyArtworkNegativeCache.remove(
+            _nearbyArtworkNegativeCache.keys.first,
+          );
+        }
+        _nearbyArtworkNegativeCache[directory] = DateTime.now();
       }
       return file;
     });
@@ -1217,12 +1286,9 @@ class MediaProbeServiceImpl implements MediaProbeService {
       final oldest = _artworkCache.remove(oldestKey);
       if (oldest != null) {
         _currentCacheBytes -= oldest.bytes;
-        try {
-          final file = File(oldest.path);
-          if (file.existsSync()) {
-            file.deleteSync();
-          }
-        } catch (_) {}
+        // Evict cache files asynchronously so pruning never stalls the UI
+        // isolate with synchronous disk deletes.
+        unawaited(File(oldest.path).delete().catchError((Object _) => File(oldest.path)));
       }
     }
   }
@@ -1282,26 +1348,36 @@ class MediaProbeServiceImpl implements MediaProbeService {
     }
   }
 
-  Future<Directory> _getArtworkCacheDirectory() async {
-    if (_resolvedCacheDir != null) return _resolvedCacheDir!;
+  Future<Directory> _getArtworkCacheDirectory() {
+    final cached = _resolvedCacheDir;
+    if (cached != null) return Future<Directory>.value(cached);
+    return _cacheDirFuture ??= _initArtworkCacheDirectory();
+  }
 
-    Directory baseDir;
-    if (_providedCacheDirectory != null) {
-      baseDir = _providedCacheDirectory;
-    } else if (_cacheDirectoryProvider != null) {
-      baseDir = await _cacheDirectoryProvider();
-    } else {
-      try {
-        baseDir = await getApplicationCacheDirectory();
-      } catch (_) {
-        baseDir = Directory.systemTemp;
+  Future<Directory> _initArtworkCacheDirectory() async {
+    try {
+      Directory baseDir;
+      if (_providedCacheDirectory != null) {
+        baseDir = _providedCacheDirectory;
+      } else if (_cacheDirectoryProvider != null) {
+        baseDir = await _cacheDirectoryProvider();
+      } else {
+        try {
+          baseDir = await getApplicationCacheDirectory();
+        } catch (_) {
+          baseDir = Directory.systemTemp;
+        }
       }
-    }
 
-    final artworkDir = Directory(p.join(baseDir.path, 'artwork_cache'));
-    await artworkDir.create(recursive: true);
-    await _pruneStartupCache(artworkDir);
-    return _resolvedCacheDir = artworkDir;
+      final artworkDir = Directory(p.join(baseDir.path, 'artwork_cache'));
+      await artworkDir.create(recursive: true);
+      _resolvedCacheDir = artworkDir;
+      unawaited(_pruneStartupCache(artworkDir));
+      return artworkDir;
+    } catch (_) {
+      _cacheDirFuture = null;
+      rethrow;
+    }
   }
 
   static Future<Uint8List> _defaultImageNormalizer(

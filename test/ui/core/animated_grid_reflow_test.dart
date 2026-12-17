@@ -125,13 +125,14 @@ void main() {
       const _ReflowHarness(columns: 5, width: 1144, reduceMotion: true),
     );
 
-    expect(
+    final fade = tester.widget<FadeTransition>(
       find.descendant(
         of: find.byType(GridReflowScope),
         matching: find.byType(FadeTransition),
       ),
-      findsNothing,
     );
+    expect(fade.opacity.value, 1.0);
+    expect(tester.binding.hasScheduledFrame, isFalse);
     final rect = tester.getRect(find.byKey(const ValueKey('card-4')));
     expect(rect.top, closeTo(0.0, 0.5));
     expect(rect.right, closeTo(1144.0, 0.5));
@@ -233,6 +234,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final card4 = find.byKey(const ValueKey('s-card-4'));
+      final originalCard = tester.element(card4);
       final rectBefore = tester.getRect(card4);
       final buildsAtRest = gridBuildCount;
 
@@ -243,6 +245,7 @@ void main() {
       sidebarWidth.value = 207.99;
       await tester.pump();
       final buildsAfterStart = gridBuildCount;
+      expect(tester.element(card4), same(originalCard));
       final rectFrame0 = tester.getRect(card4);
       expect(rectFrame0.left, closeTo(rectBefore.left, 1.0));
       expect(rectFrame0.width, closeTo(rectBefore.width, 1.0));
@@ -273,6 +276,7 @@ void main() {
       // Final settle at 64px: card 4 stayed in row 2, col 1 (wider, never jumped rows).
       sidebarWidth.value = 64.0;
       await tester.pump();
+      expect(tester.element(card4), same(originalCard));
       final rectSettled = tester.getRect(card4);
       expect(rectSettled.left, closeTo(64.0 + 32.0, 0.5));
       expect(rectSettled.top, greaterThan(150.0));

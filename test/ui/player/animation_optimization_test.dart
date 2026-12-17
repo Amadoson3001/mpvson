@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mpvson/app.dart';
@@ -11,11 +12,13 @@ import 'package:mpvson/data/repositories/session_repository.dart';
 import 'package:mpvson/data/services/engine_update_service.dart';
 import 'package:mpvson/data/services/update_service.dart';
 import 'package:mpvson/domain/models/hardware_profile.dart';
+import 'package:mpvson/domain/models/player_hotkeys.dart';
 import 'package:mpvson/domain/models/player_controls_preferences.dart';
 import 'package:mpvson/domain/models/video_output_policy.dart';
 import 'package:mpvson/ui/core/app_motion.dart';
 import 'package:mpvson/ui/core/app_theme.dart';
 import 'package:mpvson/ui/core/components/media_accent_scope.dart';
+import 'package:mpvson/ui/core/components/playback_pulse.dart';
 import 'package:mpvson/ui/core/toast/app_toast_host.dart';
 import 'package:mpvson/ui/library/views/home_view.dart';
 import 'package:mpvson/ui/library/views/library_shell.dart';
@@ -27,10 +30,24 @@ import 'package:mpvson/ui/player/views/player_content.dart';
 import 'package:mpvson/ui/player/views/player_layout_manager.dart';
 import 'package:mpvson/ui/player/views/player_media_coordinator.dart';
 import 'package:mpvson/ui/player/views/settings/floating_video_settings.dart';
+import 'package:mpvson/ui/player/views/settings/settings_animation_section.dart';
+import 'package:mpvson/ui/player/views/settings/settings_dialog.dart';
+import 'package:mpvson/ui/player/views/settings/settings_transition.dart';
 import 'package:mpvson/ui/player/widgets/player_controls.dart';
 
 import '../../support/fake_playback_service.dart';
 import '../../support/library_view_fixtures.dart' hide FakePlaybackService;
+
+class _MemoryPreferences extends AppPreferencesRepository {
+  @override
+  DesktopPreferences preferences = const DesktopPreferences();
+
+  @override
+  Future<void> updatePreferences(DesktopPreferences value) async {
+    preferences = value;
+    notifyListeners();
+  }
+}
 
 class _SpringHarness extends StatefulWidget {
   const _SpringHarness({
@@ -280,6 +297,200 @@ Future<void> _disposeControllerHarness(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'changing motion preserves the active section and its scroll state',
+    (tester) async {
+      Widget page(bool reduce) => MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduce),
+          child: AppSectionReveal(
+            child: AppMotionReveal(
+              child: ListView.builder(
+                itemCount: 100,
+                itemExtent: 48,
+                itemBuilder: (_, index) => Text('Track $index'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(page(false));
+      await tester.pump(const Duration(milliseconds: 35));
+      final state = tester.state<ScrollableState>(find.byType(Scrollable));
+      state.position.jumpTo(480);
+      for (final reduce in [true, false]) {
+        await tester.pumpWidget(page(reduce));
+        expect(tester.state(find.byType(Scrollable)), same(state));
+        expect(state.position.pixels, 480);
+      }
+    },
+  );
+
+  testWidgets('equalizer stops and resumes during playback as motion changes', (
+    tester,
+  ) async {
+    late PlayerController controller;
+    late FakePlaybackService playback;
+    late Directory dir;
+    await tester.runAsync(() async {
+      (controller, playback, dir) = await _createControllerHarness();
+      final file = await File('${dir.path}/pulse.mp3').create();
+      await controller.openPaths([file.path]);
+    });
+    addTearDown(
+      () => _disposeControllerHarness(tester, controller, playback, dir),
+    );
+    expect(controller.isPlaying, isTrue);
+    Widget page(bool reduce) => MediaQuery(
+      data: MediaQueryData(disableAnimations: reduce),
+      child: PlaybackPulseScope(
+        controller: controller,
+        child: const SizedBox(),
+      ),
+    );
+    for (final reduce in [false, true, false]) {
+      await tester.pumpWidget(page(reduce));
+      await tester.pump();
+      final pulse = tester
+          .widget<PlaybackPulse>(find.byType(PlaybackPulse))
+          .notifier!;
+      final before = pulse.value;
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(pulse.value, reduce ? equals(before) : greaterThan(before));
+    }
+  });
+
+  testWidgets(
+    'motion settings fit a narrow pane with large text and keep keyboard control',
+    (tester) async {
+      final preferences = _MemoryPreferences();
+      addTearDown(preferences.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+              child: SizedBox(
+                width: 360,
+                child: AnimationSettingsSection(appPreferences: preferences),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DropdownButton<AnimationSpeed>), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(preferences.preferences.reduceMotion, isTrue);
+      expect(
+        tester
+            .widget<DropdownButton<AnimationSpeed>>(
+              find.byType(DropdownButton<AnimationSpeed>),
+            )
+            .onChanged,
+        isNull,
+      );
+      await tester.tap(find.text('Smooth animations'));
+      await tester.pumpAndSettle();
+      expect(preferences.preferences.reduceMotion, isFalse);
+    },
+  );
+
+  testWidgets(
+    'Settings swaps one stationary page without blank frames or stacked headings',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 780);
+      addTearDown(tester.view.reset);
+      late PlayerController controller;
+      late FakePlaybackService playback;
+      late Directory dir;
+      await tester.runAsync(() async {
+        (controller, playback, dir) = await _createControllerHarness();
+      });
+      final preferences = _MemoryPreferences();
+      final updates = UpdateService();
+      final engine = EngineUpdateService();
+      addTearDown(() async {
+        await _disposeControllerHarness(tester, controller, playback, dir);
+        updates.dispose();
+        engine.dispose();
+        preferences.dispose();
+      });
+      Widget screen(bool reduce) => MaterialApp(
+        theme: AppTheme.darkTheme(),
+        home: Scaffold(
+          body: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(1200, 780),
+              disableAnimations: reduce,
+            ),
+            child: SettingsDialog(
+              embedded: true,
+              controller: controller,
+              appPreferences: preferences,
+              updates: updates,
+              engineUpdates: engine,
+              pickSubtitle: () async => null,
+            ),
+          ),
+        ),
+      );
+      final pane = find.byType(SettingsContentPane);
+      Finder heading(String text) =>
+          find.descendant(of: pane, matching: find.text(text));
+      double opacity() => tester
+          .widget<FadeTransition>(
+            find
+                .descendant(
+                  of: find.byType(SettingsTransition),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      Future<void> select(String section) async {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(SettingsNavigation),
+            matching: find.text(section),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await tester.pumpWidget(screen(false));
+      await tester.pumpAndSettle();
+      expect(opacity(), 1);
+      await select('Animation');
+      expect(heading('Appearance'), findsNothing);
+      expect(heading('Animation'), findsOneWidget);
+      final start = tester.getTopLeft(find.text('Smooth animations'));
+      final initial = opacity();
+      expect(initial, greaterThan(0.7));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.getTopLeft(find.text('Smooth animations')), start);
+      final mid = opacity();
+      expect(mid, greaterThanOrEqualTo(initial));
+      await select('Appearance');
+      await select('Animation');
+      expect(opacity(), greaterThanOrEqualTo(mid));
+      expect(heading('Appearance'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Smooth animations')), start);
+      expect(opacity(), 1);
+      await tester.pumpWidget(screen(true));
+      await select('Appearance');
+      expect(opacity(), 1);
+      expect(heading('Animation'), findsNothing);
+    },
+  );
 
   group('SpringMotionController', () {
     testWidgets(
@@ -707,7 +918,14 @@ void main() {
             theme: AppTheme.darkTheme(),
             home: AppToastHost(
               child: AppPreferencesScope(
-                preferences: const DesktopPreferences(),
+                preferences: DesktopPreferences(
+                  seekStepSeconds: 10,
+                  hotkeyOverrides: PlayerHotkeys({
+                    PlayerAction.playPause: HotkeyBinding.key(
+                      LogicalKeyboardKey.keyK,
+                    ),
+                  }),
+                ),
                 child: MediaAccentScope(
                   controller: controller,
                   child: LibraryShell(
@@ -731,6 +949,11 @@ void main() {
 
         expect(find.byType(NowPlayingView), findsNothing);
         expect(find.byTooltip('Open Now Playing'), findsWidgets);
+
+        expect(find.text('Open file'), findsOneWidget);
+        expect(find.text('Open URL'), findsOneWidget);
+        expect(find.text('K'), findsOneWidget);
+        expect(find.text('Seek 10s'), findsOneWidget);
 
         // Open Now Playing via the mini player bar.
         await tester.tap(find.byTooltip('Open Now Playing').first);
@@ -759,6 +982,40 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byType(NowPlayingView), findsNothing);
+
+        await tester.tap(find.byTooltip('Open Now Playing').first);
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Close queue'), findsNothing);
+        await tester.runAsync(() async {
+          final next = await File('${dir.path}/next.mp3').create();
+          await controller.addToQueue([next.path]);
+        });
+        await tester.pumpAndSettle();
+        final close = find.byTooltip('Close queue');
+        final panelX = tester.getCenter(close).dx;
+        await tester.tap(close);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(tester.getCenter(close).dx, greaterThan(panelX));
+        await tester.tap(find.byTooltip('Open queue'));
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(close).dx, closeTo(panelX, 0.5));
+        await tester.tap(find.byTooltip('Back to library'));
+        await tester.pumpAndSettle();
+
+        // Resize to the minimum supported window and verify the compact queue.
+        tester.view.physicalSize = const Size(720, 480);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Open Now Playing').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Open queue'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Close queue'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Back to library'));
+        await tester.pumpAndSettle();
+        tester.view.physicalSize = const Size(1280, 800);
+        await tester.pumpAndSettle();
 
         // Library tabs remain interactive afterward.
         await tester.tap(find.text('Music'));

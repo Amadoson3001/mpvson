@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/app_motion.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/components/app_toggle_switch.dart';
 import '../../../core/slider_overlay.dart';
@@ -45,7 +44,7 @@ class SettingsIconChip extends StatelessWidget {
   }
 }
 
-class SettingsCardGroup extends StatefulWidget {
+class SettingsCardGroup extends StatelessWidget {
   const SettingsCardGroup({
     super.key,
     this.title,
@@ -60,67 +59,13 @@ class SettingsCardGroup extends StatefulWidget {
   final List<Widget> children;
 
   @override
-  State<SettingsCardGroup> createState() => _SettingsCardGroupState();
-}
-
-class _SettingsCardGroupState extends State<SettingsCardGroup>
-    with SingleTickerProviderStateMixin {
-  // Groups that mount together (one section opening) cascade in order.
-  static DateTime _epoch = DateTime.fromMillisecondsSinceEpoch(0);
-  static int _count = 0;
-
-  late final AnimationController _controller;
-  late final Animation<double> _curve;
-  bool _hovered = false;
-  bool _started = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final now = DateTime.now();
-    if (now.difference(_epoch) > const Duration(milliseconds: 400)) {
-      _epoch = now;
-      _count = 0;
-    }
-    final delayMs = (_count++).clamp(0, 5) * 55;
-    const bodyMs = 360;
-    _controller = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: delayMs + bodyMs),
-    );
-    _curve = CurvedAnimation(
-      parent: _controller,
-      curve: Interval(delayMs / (delayMs + bodyMs), 1, curve: AppMotion.enter),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (AppMotion.lowPower(context)) {
-      _controller.value = 1;
-    } else {
-      _controller.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final title = widget.title;
-    final description = widget.description;
-    final children = widget.children;
+    final title = this.title;
+    final description = this.description;
     final radius = BorderRadius.circular(AppRadii.card);
 
-    final content = Padding(
+    return Padding(
       padding: const EdgeInsets.only(bottom: 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,7 +87,7 @@ class _SettingsCardGroupState extends State<SettingsCardGroup>
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  ?widget.trailing,
+                  ?trailing,
                 ],
               ),
             ),
@@ -155,56 +100,34 @@ class _SettingsCardGroupState extends State<SettingsCardGroup>
             ],
             const SizedBox(height: 12),
           ],
-          MouseRegion(
-            onEnter: (_) => setState(() => _hovered = true),
-            onExit: (_) => setState(() => _hovered = false),
-            child: AnimatedContainer(
-              duration: AppMotion.duration(context, AppMotion.standard),
-              curve: AppMotion.standardCurve,
-              decoration: BoxDecoration(
-                color: palette.card,
-                borderRadius: radius,
-                border: Border.all(
-                  color: _hovered
-                      ? palette.accent.withValues(alpha: 0.35)
-                      : palette.border.withValues(alpha: 0.5),
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: Material(
-                  color: Colors.transparent,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < children.length; i++) ...[
-                        if (i > 0)
-                          Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: palette.border.withValues(alpha: 0.45),
-                          ),
-                        children[i],
-                      ],
+          Container(
+            decoration: BoxDecoration(
+              color: palette.card,
+              borderRadius: radius,
+              border: Border.all(color: palette.border),
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: Material(
+                color: Colors.transparent,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < children.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: palette.border.withValues(alpha: 0.45),
+                        ),
+                      children[i],
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
           ),
         ],
-      ),
-    );
-
-    return AnimatedBuilder(
-      animation: _curve,
-      child: content,
-      builder: (context, child) => Opacity(
-        opacity: _curve.value.clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(0, 14 * (1 - _curve.value)),
-          child: child,
-        ),
       ),
     );
   }
@@ -229,38 +152,52 @@ class SettingsSwitchTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    return InkWell(
-      onTap: () => onChanged(!value),
-      hoverColor: palette.hover.withValues(alpha: 0.45),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        child: Row(
-          children: [
-            if (icon != null) ...[
-              SettingsIconChip(icon: icon!),
-              const SizedBox(width: 14),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: palette.rowPrimary.copyWith(
-                      fontWeight: FontWeight.w500,
+    return MergeSemantics(
+      child: Semantics(
+        toggled: value,
+        child: InkWell(
+          onTap: () => onChanged(!value),
+          hoverColor: palette.hover.withValues(alpha: 0.45),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  SettingsIconChip(icon: icon!),
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: palette.rowPrimary.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(subtitle!, style: palette.rowSecondary),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                ExcludeSemantics(
+                  child: ExcludeFocus(
+                    child: IgnorePointer(
+                      child: AppToggleSwitch(
+                        value: value,
+                        onChanged: onChanged,
+                      ),
                     ),
                   ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(subtitle!, style: palette.rowSecondary),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            AppToggleSwitch(value: value, onChanged: onChanged),
-          ],
+          ),
         ),
       ),
     );

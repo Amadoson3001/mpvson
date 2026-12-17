@@ -23,156 +23,109 @@ class AnimationSettingsSection extends StatelessWidget {
           final prefs = appPreferences.preferences;
           final enabled = !prefs.reduceMotion;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SettingsCardGroup(
-                title: 'Motion',
-                description:
-                    'How the player moves when the queue and other panels open or close.',
-                children: [
-                  SettingsSwitchTile(
-                    icon: Icons.auto_awesome_motion_rounded,
-                    title: 'Smooth animations',
-                    subtitle:
-                        'The queue slides in next to the video while the picture smoothly makes room. Turn off on old or slow PCs — panels open instantly instead.',
-                    value: enabled,
-                    onChanged: (value) => unawaited(
-                      appPreferences.updatePreferences(
-                        prefs.copyWith(reduceMotion: !value),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.speed_rounded,
-                            size: 16,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Animation speed',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: theme.colorScheme.onSurface,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'How quickly panels slide and the video resizes.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant
-                                      .withValues(alpha: 0.85),
-                                  height: 1.35,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        SegmentedButton<AnimationSpeed>(
-                          key: const ValueKey('animation-speed-selector'),
-                          segments: const [
-                            ButtonSegment<AnimationSpeed>(
-                              value: AnimationSpeed.fast,
-                              label: Text('Fast'),
-                            ),
-                            ButtonSegment<AnimationSpeed>(
-                              value: AnimationSpeed.normal,
-                              label: Text('Normal'),
-                            ),
-                            ButtonSegment<AnimationSpeed>(
-                              value: AnimationSpeed.slow,
-                              label: Text('Slow'),
-                            ),
-                          ],
-                          selected: {prefs.animationSpeed},
-                          showSelectedIcon: false,
-                          style: ButtonStyle(
-                            visualDensity: VisualDensity.compact,
-                            shape: WidgetStatePropertyAll(
-                              RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.control,
-                                ),
-                              ),
-                            ),
-                            backgroundColor: WidgetStateProperty.resolveWith(
-                              (s) => s.contains(WidgetState.selected)
-                                  ? accent
-                                  : theme.colorScheme.surfaceContainerHighest
-                                        .withValues(alpha: 0.3),
-                            ),
-                            foregroundColor: WidgetStateProperty.resolveWith(
-                              (s) => s.contains(WidgetState.selected)
-                                  ? (theme.brightness == Brightness.dark
-                                        ? Colors.black
-                                        : Colors.white)
-                                  : theme.colorScheme.onSurface,
-                            ),
-                            side: WidgetStatePropertyAll(
-                              BorderSide(
-                                color: theme.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.35),
-                                width: 1,
-                              ),
-                            ),
-                            padding: const WidgetStatePropertyAll(
-                              EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                            ),
-                          ),
-                          onSelectionChanged: enabled
-                              ? (selection) => unawaited(
-                                  appPreferences.updatePreferences(
-                                    prefs.copyWith(
-                                      animationSpeed: selection.first,
-                                    ),
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+          const speeds = {
+            AnimationSpeed.fast: 'Fast',
+            AnimationSpeed.normal: 'Normal',
+            AnimationSpeed.slow: 'Slow',
+          };
+          void selectSpeed(AnimationSpeed? speed) {
+            if (speed == null || !enabled) return;
+            unawaited(
+              appPreferences.updatePreferences(
+                prefs.copyWith(animationSpeed: speed),
               ),
-              if (!enabled)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 22),
-                  child: Text(
-                    'Animations are off. Panels and the video snap instantly, which uses less CPU and suits older computers.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.85,
-                      ),
-                      fontSize: 12,
-                      height: 1.35,
-                    ),
+            );
+          }
+
+          final selector = SegmentedButton<AnimationSpeed>(
+            key: const ValueKey('animation-speed-selector'),
+            segments: [
+              for (final entry in speeds.entries)
+                ButtonSegment(value: entry.key, label: Text(entry.value)),
+            ],
+            selected: {prefs.animationSpeed},
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              selectedBackgroundColor: accent,
+              selectedForegroundColor: theme.colorScheme.onPrimary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            ),
+            onSelectionChanged: enabled
+                ? (selection) => selectSpeed(selection.first)
+                : null,
+          );
+          return SettingsCardGroup(
+            children: [
+              SettingsSwitchTile(
+                icon: Icons.auto_awesome_motion_rounded,
+                title: 'Smooth animations',
+                subtitle: enabled
+                    ? 'Turn off to open panels and resize video instantly.'
+                    : 'Panels open and video resizes instantly.',
+                value: enabled,
+                onChanged: (value) => unawaited(
+                  appPreferences.updatePreferences(
+                    prefs.copyWith(reduceMotion: !value),
                   ),
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scale =
+                        MediaQuery.textScalerOf(context).scale(14) / 14;
+                    final label = Row(
+                      children: [
+                        const SettingsIconChip(icon: Icons.speed_rounded),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'Animation speed',
+                            style: context.palette.rowPrimary,
+                          ),
+                        ),
+                      ],
+                    );
+                    if (constraints.maxWidth < 460 * scale) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          label,
+                          const SizedBox(height: 12),
+                          if (constraints.maxWidth < 240 * scale)
+                            DropdownButton<AnimationSpeed>(
+                              isExpanded: true,
+                              value: prefs.animationSpeed,
+                              items: [
+                                for (final entry in speeds.entries)
+                                  DropdownMenuItem(
+                                    value: entry.key,
+                                    child: Text(entry.value),
+                                  ),
+                              ],
+                              onChanged: enabled ? selectSpeed : null,
+                            )
+                          else
+                            selector,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: label),
+                        selector,
+                      ],
+                    );
+                  },
+                ),
+              ),
             ],
           );
         },

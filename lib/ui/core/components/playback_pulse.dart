@@ -34,7 +34,7 @@ class _PlaybackPulseScopeState extends State<PlaybackPulseScope>
   );
 
   bool _isAdvancing = false;
-  bool _didInitialSync = false;
+  bool _motionAllowed = false;
 
   @override
   void initState() {
@@ -45,10 +45,9 @@ class _PlaybackPulseScopeState extends State<PlaybackPulseScope>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_didInitialSync) {
-      _didInitialSync = true;
-      _syncPulseState();
-    }
+    _motionAllowed =
+        !AppMotion.lowPower(context) && TickerMode.valuesOf(context).enabled;
+    _syncPulseState();
   }
 
   @override
@@ -70,15 +69,12 @@ class _PlaybackPulseScopeState extends State<PlaybackPulseScope>
 
   void _syncPulseState() {
     final transport = widget.controller.transportListenable.value;
-    final shouldAdvance = transport.isPlaying && transport.hasMedia;
+    final shouldAdvance =
+        _motionAllowed && transport.isPlaying && transport.hasMedia;
     if (_isAdvancing == shouldAdvance) return;
     _isAdvancing = shouldAdvance;
     if (_isAdvancing) {
-      if (!AppMotion.reduce(context)) {
-        _pulseController.repeat();
-      } else {
-        _pulseController.stop();
-      }
+      _pulseController.repeat();
     } else {
       _pulseController.stop();
       _pulseController.value = 0.0;
@@ -136,8 +132,7 @@ class PlayingEqualizerGlyph extends StatelessWidget {
     final effectiveColor = color ?? Theme.of(context).colorScheme.primary;
 
     final label = semanticLabel;
-    final animate =
-        isPlaying && !AppMotion.reduce(context) && !AppMotion.lowPower(context);
+    final animate = isPlaying && !AppMotion.lowPower(context);
     final pulse = animate
         ? context.getInheritedWidgetOfExactType<PlaybackPulse>()?.notifier
         : null;
@@ -196,10 +191,9 @@ class _EqualizerPainter extends CustomPainter {
       if (staticRest) {
         factor = (i == 1) ? 0.6 : 0.35;
       } else {
-        // Multi-frequency wave calculation with phase offset per bar
+        // Integer harmonics keep position and velocity continuous at wrap.
         final t = (progress * 2 * math.pi) + (i * 1.8) + (index * 0.5);
-        final wave = (math.sin(t) + math.sin(t * 1.7)) / 2.0;
-        factor = (wave.abs()).clamp(0.15, 1.0);
+        factor = 0.55 + 0.28 * math.sin(2 * t) + 0.17 * math.sin(3 * t);
       }
 
       final h = minBarHeight + (maxBarHeight - minBarHeight) * factor;

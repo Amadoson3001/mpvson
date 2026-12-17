@@ -23,17 +23,21 @@ abstract final class MediaSource {
   /// Whether [source] represents a network HTTP or HTTPS address.
   static bool isNetworkUrl(String source) {
     final trimmed = source.trim();
-    if (trimmed.isEmpty) return false;
-    final uri = Uri.tryParse(trimmed);
-    if (uri != null) {
-      final scheme = uri.scheme.toLowerCase();
-      return networkSchemes.contains(scheme);
+    final len = trimmed.length;
+    if (len < 5) return false;
+    // Fast-path ASCII case-insensitive prefix check for `http:` / `https:`
+    // avoiding `Uri.tryParse` and RegExp allocations on local file paths.
+    if ((trimmed.codeUnitAt(0) | 0x20) != 0x68 /* 'h' */ ) return false;
+    if ((trimmed.codeUnitAt(1) | 0x20) != 0x74 /* 't' */ ||
+        (trimmed.codeUnitAt(2) | 0x20) != 0x74 /* 't' */ ||
+        (trimmed.codeUnitAt(3) | 0x20) != 0x70 /* 'p' */ ) {
+      return false;
     }
-    final textualScheme = _textualScheme
-        .firstMatch(trimmed)
-        ?.group(1)
-        ?.toLowerCase();
-    return textualScheme != null && networkSchemes.contains(textualScheme);
+    final c4 = trimmed.codeUnitAt(4);
+    if (c4 == 0x3A /* ':' */ ) return true;
+    return len >= 6 &&
+        (c4 | 0x20) == 0x73 /* 's' */ &&
+        trimmed.codeUnitAt(5) == 0x3A /* ':' */;
   }
 
   /// Returns a deduplication key for [source].
@@ -47,7 +51,7 @@ abstract final class MediaSource {
     if (isNetworkUrl(trimmed)) {
       return stripFragment(trimmed);
     }
-    final normalized = MediaEntry.normalizeSourcePath(trimmed);
+    final normalized = MediaEntry.normalizeLocalSourcePath(trimmed);
     final windows = isWindows ?? Platform.isWindows;
     return windows ? normalized.toLowerCase() : normalized;
   }

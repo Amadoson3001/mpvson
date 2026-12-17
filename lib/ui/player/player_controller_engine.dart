@@ -907,7 +907,7 @@ extension PlayerControllerEngine on PlayerController {
         snapshot.completed != wasCompleted ||
         oldStreamPlaybackState != snapshot.streamPlaybackState;
 
-    _publishPosition(position);
+    _publishPosition(position, immediate: false);
     if (oldDuration != duration) {
       durationListenable.value = duration;
     }
@@ -949,9 +949,10 @@ extension PlayerControllerEngine on PlayerController {
   ///
   /// The engine value is the only authority on where playback is; the smoother
   /// derives the value the user sees from it.
-  void _publishPosition(Duration position) {
+  void _publishPosition(Duration position, {bool immediate = true}) {
     final duration = _playbackState.duration;
     _positionSmoother.update(
+      immediate: immediate,
       reported: position,
       duration: duration,
       rate: _confirmedRate,

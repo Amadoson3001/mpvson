@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../app.dart' show AppPreferencesScope;
+import '../../../data/repositories/app_preferences_repository.dart';
+import '../../../domain/models/player_hotkeys.dart';
+import '../../core/components/app_mark.dart';
 import '../../../utils/file_utils.dart';
 import '../widgets/media_context_menu.dart';
 import '../widgets/library_item_actions.dart';
@@ -128,9 +132,9 @@ class _HomeViewState extends State<HomeView> {
 
   void _scheduleLibraryQuery(String rawQuery) {
     _searchDebounce?.cancel();
+    final generation = ++_searchGeneration;
     final trimmed = rawQuery.trim();
     if (trimmed.isEmpty) {
-      _searchGeneration++;
       if (_libraryMatches.isNotEmpty || _searchingLibrary) {
         setState(() {
           _libraryMatches = const <MediaItemRecord>[];
@@ -148,8 +152,10 @@ class _HomeViewState extends State<HomeView> {
       }
       return;
     }
-    final generation = ++_searchGeneration;
-    setState(() => _searchingLibrary = true);
+    setState(() {
+      _libraryMatches = const <MediaItemRecord>[];
+      _searchingLibrary = true;
+    });
     _searchDebounce = Timer(const Duration(milliseconds: 180), () async {
       try {
         final results = await widget.repository.queryMedia(
@@ -184,6 +190,7 @@ class _HomeViewState extends State<HomeView> {
     final searchFocus = _resolveSearchFocus(context);
     final trimmedQuery = _query.trim();
     final isSearching = trimmedQuery.isNotEmpty;
+    final emptyHome = !isSearching && widget.recent.isEmpty;
     final lowerQuery = trimmedQuery.toLowerCase();
     final displayedRecent = isSearching
         ? widget.recent
@@ -214,7 +221,9 @@ class _HomeViewState extends State<HomeView> {
         builder: (context, constraints) {
           const gap = 18.0;
           final compact = constraints.maxWidth < AppLayout.compactBreakpoint;
-          final inlineSearch = constraints.maxWidth >= 860 && !compact;
+          final inlineSearch =
+              !compact &&
+              (widget.recent.isEmpty || constraints.maxWidth >= 860);
           final inset = PageHeader.gutterFor(constraints.maxWidth);
           final gridWidth = (constraints.maxWidth - inset * 2).clamp(
             0.0,
@@ -300,30 +309,32 @@ class _HomeViewState extends State<HomeView> {
                     ),
                   ),
                 ),
-              const SizedBox(width: AppSpace.sm),
-              if (!compact)
-                openButtons
-              else
-                Flexible(
-                  flex: 0,
-                  child: Wrap(
-                    spacing: AppSpace.xs,
-                    runSpacing: AppSpace.xs,
-                    alignment: WrapAlignment.end,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: widget.onOpenFiles,
-                        icon: const Icon(Icons.file_open_rounded, size: 16),
-                        label: const Text('Open'),
-                      ),
-                      IconButton.outlined(
-                        onPressed: widget.onOpenUrl,
-                        tooltip: 'Open URL',
-                        icon: const Icon(Icons.link_rounded, size: 18),
-                      ),
-                    ],
+              if (widget.recent.isNotEmpty) ...[
+                const SizedBox(width: AppSpace.sm),
+                if (!compact)
+                  openButtons
+                else
+                  Flexible(
+                    flex: 0,
+                    child: Wrap(
+                      spacing: AppSpace.xs,
+                      runSpacing: AppSpace.xs,
+                      alignment: WrapAlignment.end,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: widget.onOpenFiles,
+                          icon: const Icon(Icons.file_open_rounded, size: 16),
+                          label: const Text('Open'),
+                        ),
+                        IconButton.outlined(
+                          onPressed: widget.onOpenUrl,
+                          tooltip: 'Open URL',
+                          icon: const Icon(Icons.link_rounded, size: 18),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+              ],
             ],
           );
 
@@ -382,24 +393,6 @@ class _HomeViewState extends State<HomeView> {
                           ),
                         ),
                       ],
-                      if (!isSearching && widget.recent.isEmpty) ...[
-                        const SizedBox(height: AppSpace.lg),
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 720),
-                            child: Column(
-                              children: [
-                                _DropZoneCard(
-                                  isDragging: widget.isDragging,
-                                  onOpenFiles: widget.onOpenFiles,
-                                  onOpenUrl: widget.onOpenUrl,
-                                ),
-                                const _HomeEmptyGuide(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
                       if (displayedRecent.isNotEmpty) ...[
                         const SizedBox(height: AppSpace.lg),
                         _RecentSectionHeader(
@@ -428,6 +421,29 @@ class _HomeViewState extends State<HomeView> {
                   ),
                 ),
               ),
+              if (emptyHome)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 680),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _DropZoneCard(
+                              isDragging: widget.isDragging,
+                              onOpenFiles: widget.onOpenFiles,
+                              onOpenUrl: widget.onOpenUrl,
+                            ),
+                            const _HomeEmptyGuide(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (displayedRecent.isNotEmpty)
                 _RecentSliverGrid(
                   recent: displayedRecent,
@@ -1352,77 +1368,24 @@ class _DropZoneCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final primary = Theme.of(context).colorScheme.primary;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
+    return AnimatedContainer(
+      duration: AppMotion.duration(context, AppMotion.standard),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
       decoration: BoxDecoration(
         color: isDragging
             ? Color.alphaBlend(primary.withValues(alpha: 0.12), palette.card)
             : palette.card,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(
-          color: isDragging
-              ? primary
-              : isDark
-              ? palette.borderStrong.withValues(alpha: 0.45)
-              : palette.borderStrong,
-          width: isDragging ? 2.0 : 1.0,
-        ),
-        boxShadow: AppMotion.lowPower(context)
-            ? null
-            : [
-                BoxShadow(
-                  color: isDragging
-                      ? primary.withValues(alpha: 0.25)
-                      : primary.withValues(alpha: isDark ? 0.05 : 0.03),
-                  blurRadius: isDragging ? 32 : 24,
-                  offset: const Offset(0, 4),
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.05),
-                  blurRadius: isDark ? 16 : 24,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+        border: Border.all(color: isDragging ? primary : palette.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: primary.withValues(alpha: 0.12),
-              border: Border.all(
-                color: primary.withValues(alpha: 0.35),
-                width: 1.5,
-              ),
-              boxShadow: AppMotion.lowPower(context)
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: primary.withValues(alpha: 0.15),
-                        blurRadius: 18,
-                        spreadRadius: 1,
-                      ),
-                    ],
-            ),
-            child: Center(
-              child: Icon(
-                isDragging
-                    ? Icons.file_download_rounded
-                    : Icons.cloud_upload_rounded,
-                size: 28,
-                color: primary,
-              ),
-            ),
-          ),
+          const AppMark(size: 64),
           const SizedBox(height: 14),
           Text(
-            isDragging ? 'Release to play media' : 'Drop media files here',
+            isDragging ? 'Release to play' : 'Drop a video or audio file here',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w700,
               letterSpacing: AppLetterSpacing.title,
@@ -1431,9 +1394,7 @@ class _DropZoneCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            isDragging
-                ? 'Files will start playing immediately'
-                : 'Drag and drop video or audio files anywhere, or browse your files',
+            'You can also open a file from your computer or paste a stream URL.',
             style: palette.rowSecondary.copyWith(color: palette.secondaryText),
             textAlign: TextAlign.center,
           ),
@@ -1455,50 +1416,7 @@ class _DropZoneCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
-            children: const [
-              _FormatBadge('MP4'),
-              _FormatBadge('MKV'),
-              _FormatBadge('AVI'),
-              _FormatBadge('MOV'),
-              _FormatBadge('MP3'),
-              _FormatBadge('FLAC'),
-              _FormatBadge('AAC'),
-              _FormatBadge('WAV'),
-            ],
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _FormatBadge extends StatelessWidget {
-  const _FormatBadge(this.label);
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: palette.raisedSurface.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: palette.borderStrong.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        label,
-        style: palette.metadata.copyWith(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.3,
-          color: palette.secondaryText,
-        ),
       ),
     );
   }
@@ -1544,34 +1462,30 @@ class _HomeEmptyGuide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-
+    final prefs = AppPreferencesScope.of(context) ?? const DesktopPreferences();
+    String keyFor(PlayerAction action) =>
+        prefs.hotkeys.bindingFor(action).label;
     return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 24),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        decoration: BoxDecoration(
-          color: palette.isDark
-              ? palette.raisedSurface.withValues(alpha: 0.45)
-              : palette.surface,
-          borderRadius: BorderRadius.circular(AppRadii.control),
-          border: Border.all(color: palette.border),
-        ),
-        child: Center(
-          child: Wrap(
-            spacing: 24,
-            runSpacing: 10,
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _buildKeyPill(context, 'Space', 'Play / Pause'),
-              _buildKeyPill(context, 'F', 'Fullscreen'),
-              _buildKeyPill(context, 'M', 'Mute'),
-              _buildKeyPill(context, '← / →', 'Seek 5s'),
-            ],
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Wrap(
+        spacing: 22,
+        runSpacing: 10,
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _buildKeyPill(
+            context,
+            keyFor(PlayerAction.playPause),
+            'Play or pause',
           ),
-        ),
+          _buildKeyPill(context, keyFor(PlayerAction.fullscreen), 'Fullscreen'),
+          _buildKeyPill(context, keyFor(PlayerAction.mute), 'Mute'),
+          _buildKeyPill(
+            context,
+            '${keyFor(PlayerAction.seekBackward)} / ${keyFor(PlayerAction.seekForward)}',
+            'Seek ${prefs.seekStepSeconds}s',
+          ),
+        ],
       ),
     );
   }

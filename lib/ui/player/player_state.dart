@@ -66,7 +66,7 @@ class QueueSnapshot {
   });
 
   static final QueueSnapshot empty = QueueSnapshot();
-  static const int _maximumCachedQueries = 8;
+  static const int _maximumCachedQueries = 16;
   static const int _maximumRetainedMatches = 20000;
 
   final List<MediaEntry> entries;
@@ -79,6 +79,9 @@ class QueueSnapshot {
   final Map<String, List<(int, MediaEntry)>> _indexedViewCache =
       <String, List<(int, MediaEntry)>>{};
   List<int>? _allIndices;
+  // Allocate only on search. Cap both row count and text retained for large
+  // playlists or unusually long streaming URLs.
+  List<(String, String)?>? _searchText;
 
   int get length => entries.length;
   bool get isEmpty => entries.isEmpty;
@@ -124,18 +127,42 @@ class QueueSnapshot {
       _matchingIndices[query] = cached;
       return cached;
     }
-    final result = <int>[];
-    for (var index = 0; index < entries.length; index++) {
-      final entry = entries[index];
-      if (entry.title.toLowerCase().contains(query) ||
-          entry.path.toLowerCase().contains(query)) {
-        result.add(index);
+    // A query containing an earlier search can only narrow its results.
+    List<int>? candidates;
+    for (final match in _matchingIndices.entries) {
+      if (match.value.length < (candidates?.length ?? entries.length) &&
+          query.contains(match.key)) {
+        candidates = match.value;
       }
     }
-    final unmodifiableResult = List<int>.unmodifiable(result);
-    _matchingIndices[query] = unmodifiableResult;
+    final text = _searchText ??= List<(String, String)?>.filled(
+      min(entries.length, 10000),
+      null,
+    );
+    List<int>? result;
+    final count = candidates?.length ?? entries.length;
+    for (var i = 0; i < count; i++) {
+      final index = candidates?[i] ?? i;
+      var fields = index < text.length ? text[index] : null;
+      if (fields == null) {
+        final entry = entries[index];
+        fields = (entry.title.toLowerCase(), entry.path.toLowerCase());
+        if (index < text.length && fields.$1.length + fields.$2.length <= 512) {
+          text[index] = fields;
+        }
+      }
+      if (fields.$1.contains(query) || fields.$2.contains(query)) {
+        result?.add(index);
+      } else {
+        // Until the first miss, the matches are the candidate list itself.
+        result ??= candidates?.sublist(0, i) ?? List.generate(i, (j) => j);
+      }
+    }
+    // Only the read-only indexed view escapes this class.
+    final indices = result ?? candidates ?? _indicesFor(null);
+    _matchingIndices[query] = indices;
     _evictIndicesIfNeeded();
-    return unmodifiableResult;
+    return indices;
   }
 
   void _evictIndicesIfNeeded() {
@@ -155,7 +182,7 @@ class QueueSnapshot {
   int _calculateTotalMatches() {
     var total = 0;
     for (final indices in _matchingIndices.values) {
-      total += indices.length;
+      if (indices is! _AllIndicesView) total += indices.length;
     }
     return total;
   }
@@ -179,7 +206,11 @@ class QueueSnapshot {
       currentIndex: currentIndex,
       currentId: currentId,
     );
-    next._matchingIndices.addAll(_matchingIndices);
+    final previous = entries[index];
+    if (entry.title == previous.title && entry.path == previous.path) {
+      next._matchingIndices.addAll(_matchingIndices);
+      next._searchText = _searchText;
+    }
     return next;
   }
 
