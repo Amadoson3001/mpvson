@@ -1038,7 +1038,7 @@ extension PlayerControllerEngine on PlayerController {
         -1;
     if (recentIndex >= 0 && recentIndex < _recent.length) {
       _recent[recentIndex] = _recent[recentIndex].copyWith(title: rawTitle);
-      _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+      _unmodifiableRecent = null;
     }
     if (_currentQueueId == entry.id) {
       _metadata = _metadata.copyWith(title: rawTitle);
@@ -1054,14 +1054,11 @@ extension PlayerControllerEngine on PlayerController {
     required Duration duration,
   }) {
     if (index < 0 || index >= _queue.length) return;
-    final updated = _queue[index].copyWith(
-      position: position,
-      duration: duration,
-    );
-    if (updated.position == _queue[index].position &&
-        updated.duration == _queue[index].duration) {
+    final previous = _queue[index];
+    if (previous.position == position && previous.duration == duration) {
       return;
     }
+    final updated = previous.copyWith(position: position, duration: duration);
     _queue[index] = updated;
     final recentIndex =
         _recentIndexById[updated.id] ??
@@ -1072,7 +1069,7 @@ extension PlayerControllerEngine on PlayerController {
         position: updated.position,
         duration: updated.duration,
       );
-      _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+      _unmodifiableRecent = null;
     }
     _updateQueueSnapshotProgress(index, updated);
   }

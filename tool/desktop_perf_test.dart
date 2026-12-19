@@ -51,6 +51,36 @@ void main() {
     });
     expect(hits, greaterThan(0));
     expect(queue.filterIndexed(query).single.$1, 4987);
+    final mixedEntries = List.generate(
+      40000,
+      (i) => MediaEntry(
+        id: '$i',
+        path: 'C:/Media/$i.mp3',
+        title: i.isEven || i % 3 == 0 ? 'Live concert $i' : 'Studio $i',
+        lastPlayed: DateTime.utc(2026),
+      ),
+    );
+    final mixed = QueueSnapshot(entries: mixedEntries);
+    measure('Open and search a fresh 40k queue', () {
+      final fresh = QueueSnapshot(entries: mixedEntries);
+      hits += fresh.filterIndexed('live').length;
+      hits += fresh.filterIndexed('live concert 37').length;
+    });
+    measure('Refining and backspacing a 40k queue search', () {
+      for (final term in [
+        'live',
+        'live c',
+        'live co',
+        'live con',
+        'live co',
+        'live c',
+        'live',
+      ]) {
+        final rows = mixed.filterIndexed(term);
+        hits += rows.length;
+      }
+    });
+    expect(mixed.filterIndexed('live').length, 26667);
     var theme = AppTheme.darkTheme(accent: const Color(0xFF4F8CFF));
     measure('200 repeated dark theme requests', () {
       for (var i = 0; i < 200; i++) {

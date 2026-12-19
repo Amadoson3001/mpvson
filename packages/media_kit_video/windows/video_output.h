@@ -132,19 +132,15 @@ class VideoOutput {
 
   void NotifyRender();
 
-  bool Render();
+  bool Render(bool from_update = false);
 
-  bool PresentHardwareFrame();
+  bool PresentHardwareFrame(bool from_update = false);
 
   ResizeOutcome CheckAndResize();
 
   bool Resize(int64_t required_width, int64_t required_height);
 
   void RetireTexture();
-
-  int64_t GetVideoWidth();
-
-  int64_t GetVideoHeight();
 
   void GetVideoSize(int64_t* width, int64_t* height);
 

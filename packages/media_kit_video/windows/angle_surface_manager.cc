@@ -175,6 +175,18 @@ bool ANGLESurfaceManager::Draw(const std::function<bool()>& callback,
   }
   const auto copy_start = std::chrono::steady_clock::now();
   SwapBuffers();
+  if (spare_surface_ != EGL_NO_SURFACE) {
+    // Both textures are ANGLE render targets on the same D3D device.
+    // Publish the completed one and write the other on the next frame.
+    last_copy_submit_us_.store(0, std::memory_order_relaxed);
+    Publish(active_backing_, writing_internal_ ? -1 : 0);
+    // The single render worker switches directly to the next target via
+    // MakeCurrent(true). Avoid a redundant context detach on every frame.
+    std::swap(surface_, spare_surface_);
+    std::swap(tex_id_, spare_tex_id_);
+    writing_internal_ = !writing_internal_;
+    return true;
+  }
   int slot = active_backing_->next_slot;
   if (active_backing_->slot_count > 1 && d3d_11_device_context_ != nullptr) {
     int chosen = -1;
@@ -206,11 +218,12 @@ bool ANGLESurfaceManager::Draw(const std::function<bool()>& callback,
     d3d_11_device_context_->CopyResource(
         active_backing_->public_textures[slot].Get(),
         active_backing_->internal_texture.Get());
-    d3d_11_device_context_->Flush();
     if (active_backing_->copy_queries[slot]) {
       d3d_11_device_context_->End(active_backing_->copy_queries[slot].Get());
       active_backing_->query_issued[slot] = true;
     }
+    // Submit the ring fence with the copy. Polling uses DONOTFLUSH.
+    d3d_11_device_context_->Flush();
     const auto copy_end = std::chrono::steady_clock::now();
     last_copy_submit_us_.store(
         std::chrono::duration_cast<std::chrono::microseconds>(copy_end -
@@ -234,7 +247,8 @@ void ANGLESurfaceManager::Publish(
   {
     std::lock_guard<std::mutex> lock(publish_mutex_);
     published_.backing = backing;
-    published_.handle = backing->public_handles[slot];
+    published_.handle = slot < 0 ? backing->internal_handle
+                                 : backing->public_handles[slot];
     published_.width = backing->width;
     published_.height = backing->height;
     published_.generation = backing->generation;
@@ -279,6 +293,17 @@ bool ANGLESurfaceManager::RecreateSurface(int32_t width, int32_t height) {
     DestroyEGLSurface(&next_surface, &next_tex_id);
     return false;
   }
+  EGLSurface spare = EGL_NO_SURFACE;
+  GLuint spare_id = 0;
+  if (angle_shares_d3d_device_ && next_backing->slot_count == 1) {
+    // If the driver refuses a second target, retain the copy path.
+    CreateAndBindEGLSurface(next_backing->public_handles[0], width, height,
+                            &spare, &spare_id);
+  }
+  DestroyEGLSurface(&spare_surface_, &spare_tex_id_);
+  spare_surface_ = spare;
+  spare_tex_id_ = spare_id;
+  writing_internal_ = true;
   // Commit transactionally: release the previous EGL surface/texture and
   // install the new backing. |published_| continues to hold the previous
   // backing until the next successful |Draw| publishes the new frame.
@@ -367,6 +392,7 @@ void ANGLESurfaceManager::CleanUp(bool release_context) {
     published_ = PublishedSurface{};
   }
   DestroyEGLSurface(&surface_, &tex_id_);
+  DestroyEGLSurface(&spare_surface_, &spare_tex_id_);
   active_backing_.reset();
 
   if (release_context) {
@@ -495,7 +521,7 @@ bool ANGLESurfaceManager::CreateBacking(
     if (backing->public_handles[i] == nullptr) {
       FAIL("CreateBacking: null public shared HANDLE");
     }
-    if (d3d_11_device_ != nullptr) {
+    if (backing->slot_count > 1 && d3d_11_device_ != nullptr) {
       d3d_11_device_->CreateQuery(&query_desc,
                                   backing->copy_queries[i].GetAddressOf());
     }

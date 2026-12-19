@@ -174,7 +174,11 @@ abstract final class NativePropertyNames {
   static const String dheight = 'dheight';
   static const String timePos = 'time-pos';
 
-  /// Every property the adapter observes, in registration order.
+  /// High frequency properties consumed only by adaptive streaming.
+  static const throughput = [demuxerCacheDuration, rawInputRate];
+
+  /// Order of the permanent observers. The player already delivers time-pos
+  /// as a double, avoiding another observer and string round trip.
   static const List<String> all = <String>[
     path,
     trackList,
@@ -183,12 +187,9 @@ abstract final class NativePropertyNames {
     idleActive,
     seekable,
     chapterList,
-    demuxerCacheDuration,
-    rawInputRate,
     pausedForCache,
     dwidth,
     dheight,
-    timePos,
   ];
 }
 
@@ -401,6 +402,32 @@ class MediaKitNativeMediaEvents implements NativeMediaEvents {
     }
     _started = true;
     return true;
+  }
+
+  /// Called from the serialized open queue. These callbacks would otherwise
+  /// synchronously query the engine even during local file playback.
+  Future<void> setThroughputEnabled(bool enabled) async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return;
+    for (final name in NativePropertyNames.throughput) {
+      if (_disposed) return;
+      if (_observedProperties.contains(name) == enabled) continue;
+      try {
+        if (enabled) {
+          await platform.observeProperty(name, (value) async => _handle(name, value));
+          if (_disposed) {
+            await platform.unobserveProperty(name);
+            return;
+          }
+          _observedProperties.add(name);
+        } else {
+          await platform.unobserveProperty(name);
+          _observedProperties.remove(name);
+        }
+      } on Object {
+        // Optional statistics cannot prevent the source from opening.
+      }
+    }
   }
 
   Future<void> _unobserveAll(NativePlayer platform) async {

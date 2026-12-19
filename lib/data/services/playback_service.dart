@@ -447,10 +447,17 @@ class MediaKitPlaybackService
             value && state.sourceLoaded && state.error == null;
         return state.copyWith(completed: isRealCompleted);
       }),
-      _listen<Duration>(
-        _player.stream.position,
-        (state, value) => state.copyWith(position: value),
-      ),
+      _listen<Duration>(_player.stream.position, (_, value) {
+        final attached = _identity.attached;
+        if (attached.loaded &&
+            attached.boundary == _activeEngineBoundary &&
+            attached.boundary == _identity.boundaryCounter &&
+            _streamingCoordinator.ownsAttempt(_activeEngineAttemptId)) {
+          _streamingCoordinator.onPlaybackPosition(value);
+        }
+        // Adaptation can synchronously publish a newer stream state.
+        return _state.copyWith(position: value);
+      }),
       _listen<Duration>(
         _player.stream.duration,
         (state, value) => state.copyWith(duration: value),
@@ -1120,6 +1127,7 @@ class MediaKitPlaybackService
     final visibilityChanged = _lastAppliedVisibility != policy.visible;
     final wasDeferred = _videoOutputPolicy.deferResize;
     _videoOutputPolicy = policy;
+    if (!policy.visible) _cancelSurfaceWait();
     final controller = _videoController;
     if (visibilityChanged && controller != null) {
       _pushRenderVisibility(controller, policy.visible);
@@ -1293,12 +1301,19 @@ class MediaKitPlaybackService
   /// immediately before the engine is told to load anything; a superseded open
   /// completes without touching the engine.
   Future<void>? _openTail;
+  Completer<void>? _surfaceWait;
+
+  void _cancelSurfaceWait() {
+    final wait = _surfaceWait;
+    if (wait != null && !wait.isCompleted) wait.complete();
+  }
 
   @override
   Future<void> open(String path, {bool play = true}) async {
     // Registering the request with the identity tracker must stay synchronous:
     // it assigns the boundary later opens use to detect they were superseded.
     final boundary = _identity.beginOpen(path);
+    _cancelSurfaceWait();
     _desiredPlaying = play;
     _activeStreamHeaders = null;
     _lastHttpErrorStatus = null;
@@ -1334,6 +1349,28 @@ class MediaKitPlaybackService
     _openTail = done.future;
     unawaited(_runQueuedOpen(path, play, boundary, previous, done));
     return done.future;
+  }
+
+  Future<void> _waitForVideoSurface(VideoController controller) async {
+    final rect = controller.rect;
+    final ready = Completer<void>();
+    _surfaceWait = ready;
+    void check() {
+      if ((rect.value?.width ?? 0) > 1 && !ready.isCompleted) ready.complete();
+    }
+
+    rect.addListener(check);
+    try {
+      check();
+      // A mislabeled audio file or a hidden output may never publish video.
+      await ready.future.timeout(
+        const Duration(milliseconds: 1500),
+        onTimeout: () {},
+      );
+    } finally {
+      _surfaceWait = null;
+      rect.removeListener(check);
+    }
   }
 
   Future<void> _runQueuedOpen(
@@ -1441,6 +1478,11 @@ class MediaKitPlaybackService
         return;
       }
 
+      final events = _observedNativeEvents;
+      if (events is MediaKitNativeMediaEvents) {
+        await events.setThroughputEnabled(attemptId != 0);
+        if (_disposed || _identity.boundaryCounter != boundary) return;
+      }
       _activeEngineAttemptId = attemptId;
       _activeEngineBoundary = boundary;
       if (_appliedUpscalingShaders != null &&
@@ -1449,10 +1491,34 @@ class MediaKitPlaybackService
       }
       if (_disposed || _identity.boundaryCounter != boundary) return;
       _syncVideoDecoding(_videoOutputPolicy.visible);
+      final controller = _videoController;
+      final autoplay = play || _traceAutoplay;
+      // A cold Windows output starts with a 1x1 placeholder. Let libmpv
+      // decode the first frame paused while ANGLE allocates the real surface
+      // and compiles its shaders, before audio starts advancing the clock.
+      final preroll =
+          autoplay &&
+          Platform.isWindows &&
+          _videoOutputPolicy.visible &&
+          controller != null &&
+          _player.platform is NativePlayer &&
+          !MediaEntry.isBufferedNetworkSource(path) &&
+          MediaCatalog.kindFromExtension(path) == MediaKind.video &&
+          (controller.rect.value?.width ?? 0) <= 1;
       await _player.open(
         Media(targetUrl, httpHeaders: headers),
-        play: play || _traceAutoplay,
+        play: autoplay && !preroll,
       );
+      if (preroll && !_disposed && _identity.boundaryCounter == boundary) {
+        await _waitForVideoSurface(controller);
+        if (!_disposed &&
+            _identity.boundaryCounter == boundary &&
+            (_desiredPlaying || _traceAutoplay) &&
+            !_player.state.playing &&
+            !_player.state.completed) {
+          await _player.play();
+        }
+      }
       if (_disposed || _identity.boundaryCounter != boundary) return;
       _reconcileVideoSuspensionAfterLoad();
       _ensureTraceTimer();
@@ -1585,6 +1651,7 @@ class MediaKitPlaybackService
 
   @override
   Future<void> stop() async {
+    _cancelSurfaceWait();
     _hiddenVideoSuspendTimer?.cancel();
     _hiddenVideoSuspendTimer = null;
     final boundary = _identity.beginStop();
@@ -2116,6 +2183,7 @@ class MediaKitPlaybackService
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _cancelSurfaceWait();
     const closingResult = PlaybackSettingsApplyResult(
       supported: false,
       reason: 'The playback engine is closing.',
@@ -2307,6 +2375,11 @@ class MediaKitPlaybackService
 
   PlaybackSnapshot _stamped(PlaybackSnapshot state) {
     final attachment = _identity.attached;
+    if (state.sourceStart == attachment.boundary &&
+        state.nativeSource == attachment.source &&
+        state.sourceLoaded == attachment.loaded) {
+      return state;
+    }
     return state.copyWith(
       sourceStart: attachment.boundary,
       nativeSource: attachment.source,

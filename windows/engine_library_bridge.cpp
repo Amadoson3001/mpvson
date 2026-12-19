@@ -39,6 +39,7 @@ extern "C" __declspec(dllexport) int MpvsonConfigureEngine(const wchar_t* path) 
   RESOLVE_MPV(mpv_free_node_contents);
   RESOLVE_MPV(mpv_render_context_create);
   RESOLVE_MPV(mpv_render_context_set_update_callback);
+  RESOLVE_MPV(mpv_render_context_update);
   RESOLVE_MPV(mpv_render_context_free);
   RESOLVE_MPV(mpv_render_context_render);
 #undef RESOLVE_MPV

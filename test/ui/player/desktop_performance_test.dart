@@ -97,6 +97,38 @@ void main() {
     expect(renamed.filterIndexed('new').single.$1, 10499);
   });
 
+  test('broad prefixes share cached rows and keep snapshot isolation', () {
+    final track = MediaEntry(
+      id: '1',
+      path: 'a.mp3',
+      title: 'Live concert',
+      lastPlayed: DateTime.utc(2026),
+    );
+    final other = track.copyWith(title: 'Studio');
+    final source = List.filled(30000, track)..[1] = other;
+    final queue = QueueSnapshot(entries: source);
+    source[0] = other;
+    final first = queue.filterIndexed('live');
+    expect(first.length, 29999);
+    expect(first.first.$2, same(track));
+    expect(queue.filterIndexed('live c')[1].$1, 2);
+    expect(queue.filterIndexed('LIVE'), same(first));
+  });
+
+  test('queue search preserves row numbers above 65535', () {
+    final track = MediaEntry(
+      id: '1',
+      path: 'a.mp3',
+      title: 'Studio',
+      lastPlayed: DateTime.utc(2026),
+    );
+    final source = List.filled(65537, track)
+      ..[65536] = track.copyWith(title: 'Live');
+    final queue = QueueSnapshot(entries: source);
+    expect(queue.filterIndexed('live').single.$1, 65536);
+    expect(queue.filterIndexed('studio').last.$1, 65535);
+  });
+
   test('theme reuse respects brightness, OLED and accent', () {
     final dark = AppTheme.darkTheme();
     expect(AppTheme.darkTheme(), same(dark));

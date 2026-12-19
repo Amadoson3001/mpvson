@@ -1,5 +1,6 @@
 import 'dart:collection';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -67,7 +68,8 @@ class QueueSnapshot {
 
   static final QueueSnapshot empty = QueueSnapshot();
   static const int _maximumCachedQueries = 16;
-  static const int _maximumRetainedMatches = 20000;
+  // Enough for a full 50k session in 16-bit row numbers.
+  static const int _maximumIndexBytes = 100000;
 
   final List<MediaEntry> entries;
   final int revision;
@@ -155,11 +157,23 @@ class QueueSnapshot {
         result?.add(index);
       } else {
         // Until the first miss, the matches are the candidate list itself.
-        result ??= candidates?.sublist(0, i) ?? List.generate(i, (j) => j);
+        // Typed list slices are fixed-length. Subsequent matches must append.
+        result ??= candidates == null
+            ? List.generate(i, (j) => j)
+            : (List<int>.filled(i, 0, growable: true)
+                ..setRange(0, i, candidates));
       }
     }
-    // Only the read-only indexed view escapes this class.
-    final indices = result ?? candidates ?? _indicesFor(null);
+    // Avoid allocating a second buffer or evicting prefixes for a result
+    // that cannot fit in the cache.
+    if (result != null && result.length * _indexWidth > _maximumIndexBytes) {
+      return result;
+    }
+    final indices = result == null
+        ? candidates ?? _indicesFor(null)
+        : _indexWidth == 2
+        ? Uint16List.fromList(result)
+        : Uint32List.fromList(result);
     _matchingIndices[query] = indices;
     _evictIndicesIfNeeded();
     return indices;
@@ -172,17 +186,23 @@ class QueueSnapshot {
       _indexedViewCache.remove(key);
     }
     while (_matchingIndices.isNotEmpty &&
-        _calculateTotalMatches() > _maximumRetainedMatches) {
+        _retainedIndexBytes() > _maximumIndexBytes) {
       final key = _matchingIndices.keys.first;
       _matchingIndices.remove(key);
       _indexedViewCache.remove(key);
     }
   }
 
-  int _calculateTotalMatches() {
+  int get _indexWidth => entries.length <= 0x10000 ? 2 : 4;
+
+  int _retainedIndexBytes() {
     var total = 0;
+    // Several prefixes can match exactly the same rows and share one buffer.
+    final seen = Set<List<int>>.identity();
     for (final indices in _matchingIndices.values) {
-      if (indices is! _AllIndicesView) total += indices.length;
+      if (indices is! _AllIndicesView && seen.add(indices)) {
+        total += indices.length * _indexWidth;
+      }
     }
     return total;
   }
@@ -243,15 +263,15 @@ class _PersistentQueueEntries
   _PersistentQueueEntries._(this._chunks, this.length);
 
   factory _PersistentQueueEntries.from(List<MediaEntry> entries) {
+    if (entries is _PersistentQueueEntries) return entries;
+    // The chunks never escape. Copy each range once and replace whole
+    // chunks on update so older snapshots retain their original contents.
     final chunks = <List<MediaEntry>>[];
     for (var start = 0; start < entries.length; start += _chunkSize) {
       final end = min(start + _chunkSize, entries.length);
-      chunks.add(List<MediaEntry>.unmodifiable(entries.getRange(start, end)));
+      chunks.add(entries.sublist(start, end));
     }
-    return _PersistentQueueEntries._(
-      List<List<MediaEntry>>.unmodifiable(chunks),
-      entries.length,
-    );
+    return _PersistentQueueEntries._(chunks, entries.length);
   }
 
   static const int _chunkSize = 64;
@@ -278,14 +298,14 @@ class _PersistentQueueEntries
   _PersistentQueueEntries withUpdatedEntry(int index, MediaEntry entry) {
     RangeError.checkValidIndex(index, this, 'index', length);
     final chunkIndex = index ~/ _chunkSize;
-    final updatedChunk = List<MediaEntry>.of(_chunks[chunkIndex]);
-    updatedChunk[index % _chunkSize] = entry;
-    final updatedChunks = List<List<MediaEntry>>.of(_chunks);
-    updatedChunks[chunkIndex] = List<MediaEntry>.unmodifiable(updatedChunk);
-    return _PersistentQueueEntries._(
-      List<List<MediaEntry>>.unmodifiable(updatedChunks),
-      length,
+    final updatedChunk = List<MediaEntry>.of(
+      _chunks[chunkIndex],
+      growable: false,
     );
+    updatedChunk[index % _chunkSize] = entry;
+    final updatedChunks = List<List<MediaEntry>>.of(_chunks, growable: false);
+    updatedChunks[chunkIndex] = updatedChunk;
+    return _PersistentQueueEntries._(updatedChunks, length);
   }
 }
 

@@ -429,6 +429,52 @@ void main() {
       },
     );
 
+    test('throughput observers follow network playback only', () async {
+      if (!nativeLibmpvReady) return;
+      final player = Player();
+      addTearDown(player.dispose);
+      final events = MediaKitNativeMediaEvents(player);
+      addTearDown(events.dispose);
+      final native = player.platform! as NativePlayer;
+      expect(await events.start(), isTrue);
+      for (final enabled in [false, true, true, false]) {
+        await events.setThroughputEnabled(enabled);
+        for (final name in NativePropertyNames.throughput) {
+          expect(native.observed.containsKey(name), enabled);
+        }
+        expect(native.observed.containsKey('time-pos'), isFalse);
+        expect(native.observed.containsKey('path'), isTrue);
+      }
+    });
+
+    test('cold video waits for a real surface and respects pause', () async {
+      if (!nativeLibmpvReady) return;
+      final file = File('packaging/linux/smoke-sample.mp4').absolute;
+      final player = Player(
+        configuration: const PlayerConfiguration(vo: 'null'),
+      );
+      final output = _NoopVideoController(player);
+      output.rect.value = const Rect.fromLTWH(0, 0, 1, 1);
+      final service = MediaKitPlaybackService(
+        player: player,
+        videoController: output,
+      );
+      addTearDown(service.dispose);
+      final native = player.platform! as NativePlayer;
+      await native.setProperty('ao', 'null');
+      await native.setProperty('vid', 'auto');
+      final loaded = player.stream.duration.firstWhere((d) => d > Duration.zero);
+      final opening = service.open(file.path);
+      await loaded.timeout(const Duration(seconds: 5));
+      expect(player.state.playing, isFalse);
+      await service.pause();
+      output.rect.value = const Rect.fromLTWH(0, 0, 320, 240);
+      await opening;
+      expect(player.state.playing, isFalse);
+      await service.play();
+      expect(player.state.playing, isTrue);
+    });
+
     test(
       'native libmpv applies limitDemuxerCache and low-spec buffering policy on open and at runtime',
       () async {
