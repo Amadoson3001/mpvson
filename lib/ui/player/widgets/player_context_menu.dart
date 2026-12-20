@@ -409,7 +409,7 @@ class PlayerContextMenu extends StatelessWidget {
     animated: !AppMotion.reduce(context),
     style: _menuItemButtonStyle(context),
     menuStyle: _submenuPopupMenuStyle(context),
-    leadingIcon: Icon(icon, size: 19),
+    leadingIcon: SizedBox(width: 18, child: Icon(icon, size: 16)),
     menuChildren: children,
     child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
   );
@@ -428,7 +428,7 @@ class PlayerContextMenu extends StatelessWidget {
     semanticsLabel: checked ? '$label, selected' : label,
     style: _menuItemButtonStyle(context),
     leadingIcon: SizedBox(
-      width: 20,
+      width: 18,
       child: _leadingMenuIcon(icon, animated: animateLeadingIcon),
     ),
     trailingIcon: SizedBox(
@@ -458,7 +458,7 @@ class PlayerContextMenu extends StatelessWidget {
 
   static Widget? _leadingMenuIcon(IconData? icon, {required bool animated}) {
     if (icon == null) return null;
-    if (!animated) return Icon(icon, size: 18);
+    if (!animated) return Icon(icon, size: 16);
 
     return AnimatedSwitcher(
       duration: AppMotion.quick,
@@ -466,20 +466,34 @@ class PlayerContextMenu extends StatelessWidget {
       switchOutCurve: AppMotion.exit,
       transitionBuilder: (child, animation) =>
           FadeTransition(opacity: animation, child: child),
-      child: Icon(icon, key: ValueKey(icon), size: 18),
+      child: Icon(icon, key: ValueKey(icon), size: 16),
     );
   }
 }
 
 const _playbackRates = <double>[0.5, 0.75, 1, 1.25, 1.5, 2];
 
-MenuStyle _popupMenuStyle(BuildContext context) =>
-    _menuPanelStyle(context, context.palette.surface);
+MenuStyle _popupMenuStyle(BuildContext context) {
+  final maxHeight = (MediaQuery.sizeOf(context).height - 24).clamp(
+    240.0,
+    680.0,
+  );
+  return _menuPanelStyle(context, context.palette.surface, maxHeight: maxHeight);
+}
 
-MenuStyle _submenuPopupMenuStyle(BuildContext context) =>
-    _menuPanelStyle(context, context.palette.card);
+MenuStyle _submenuPopupMenuStyle(BuildContext context) {
+  final maxHeight = (MediaQuery.sizeOf(context).height - 24).clamp(
+    240.0,
+    440.0,
+  );
+  return _menuPanelStyle(context, context.palette.card, maxHeight: maxHeight);
+}
 
-MenuStyle _menuPanelStyle(BuildContext context, Color color) => MenuStyle(
+MenuStyle _menuPanelStyle(
+  BuildContext context,
+  Color color, {
+  required double maxHeight,
+}) => MenuStyle(
   backgroundColor: WidgetStatePropertyAll(color),
   surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
   shadowColor: WidgetStatePropertyAll(
@@ -487,11 +501,11 @@ MenuStyle _menuPanelStyle(BuildContext context, Color color) => MenuStyle(
   ),
   elevation: const WidgetStatePropertyAll(10),
   padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
-  maximumSize: const WidgetStatePropertyAll(Size(320, double.infinity)),
+  maximumSize: WidgetStatePropertyAll(Size(320, maxHeight)),
   shape: WidgetStatePropertyAll(
     RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.artwork),
-      side: BorderSide(color: context.palette.border),
+      side: BorderSide(color: context.palette.borderStrong),
     ),
   ),
 );
@@ -543,8 +557,8 @@ class _MenuDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const SizedBox(
-    height: 9,
-    child: Divider(height: 1, indent: 12, endIndent: 12),
+    height: 7,
+    child: Divider(height: 1, indent: 8, endIndent: 8),
   );
 }
 

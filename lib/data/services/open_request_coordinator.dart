@@ -173,10 +173,12 @@ class OpenRequestCoordinator {
       );
     }
 
-    // 2. If nothing is currently loaded or playing, open selection and play normally.
-    final currentlyActive = isPlaybackActive();
-    if (!currentlyActive) {
-      await executePlaybackCommand(paths: dedupedPaths, playNow: true);
+    // An explicit enqueue can target a retained queue with no current item.
+    if (request.intent != OpenIntent.normal || !isPlaybackActive()) {
+      await executePlaybackCommand(
+        paths: dedupedPaths,
+        playNow: request.intent != OpenIntent.enqueue,
+      );
       return OpenResult(
         OpenStatus.accepted,
         rejectedCount: rejected,
@@ -184,25 +186,7 @@ class OpenRequestCoordinator {
       );
     }
 
-    // 3. Explicit intent bypasses saved preferences
-    if (request.intent == OpenIntent.playNow) {
-      await executePlaybackCommand(paths: dedupedPaths, playNow: true);
-      return OpenResult(
-        OpenStatus.accepted,
-        rejectedCount: rejected,
-        message: message,
-      );
-    }
-    if (request.intent == OpenIntent.enqueue) {
-      await executePlaybackCommand(paths: dedupedPaths, playNow: false);
-      return OpenResult(
-        OpenStatus.accepted,
-        rejectedCount: rejected,
-        message: message,
-      );
-    }
-
-    // 4. Normal intent: resolve opening preferences
+    // Resolve the preference for an implicit open during playback.
     var pref = preferences.preferences.openBehavior;
     if (pref == null || pref == OpenBehaviorPreference.askEveryTime) {
       if (_isShowingDialog) {

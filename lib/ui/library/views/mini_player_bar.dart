@@ -17,9 +17,7 @@ import '../widgets/library_artwork.dart';
 
 /// Persistent full-width transport bar under the library stage.
 ///
-/// The left area stacks track info, transport + volume controls, and the seek
-/// bar; the right edge holds the full-height, frameless mini player / artwork
-/// slot flush from top to bottom.
+/// Artwork or docked video sits flush left beside track info and controls.
 class MiniPlayerBar extends StatelessWidget {
   const MiniPlayerBar({
     super.key,
@@ -134,6 +132,7 @@ class MiniPlayerBar extends StatelessWidget {
             child: Semantics(
               button: true,
               label: openLabel,
+              onTap: onOpen,
               excludeSemantics: true,
               child: Tooltip(
                 message: openLabel,
@@ -147,7 +146,7 @@ class MiniPlayerBar extends StatelessWidget {
                       entry: entry,
                       repository: repository,
                       isVideo: isVideo,
-                      showEqualizer: controller.isPlaying && !isVideo,
+                      controller: controller,
                     ),
                   ),
                 ),
@@ -245,13 +244,13 @@ class _Thumbnail extends StatelessWidget {
     required this.entry,
     required this.repository,
     required this.isVideo,
-    required this.showEqualizer,
+    required this.controller,
   });
 
   final MediaEntry entry;
   final MediaLibraryRepository repository;
   final bool isVideo;
-  final bool showEqualizer;
+  final PlayerController controller;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -262,18 +261,23 @@ class _Thumbnail extends StatelessWidget {
         repository: repository,
         iconSize: 32,
       ),
-      if (showEqualizer)
+      if (!isVideo)
         Positioned(
           right: 8,
           bottom: 8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: const Padding(
-              padding: EdgeInsets.all(3),
-              child: PlayingEqualizerGlyph(isPlaying: true, size: 12),
+          child: ValueListenableBuilder(
+            valueListenable: controller.transportListenable,
+            builder: (context, transport, badge) =>
+                transport.isPlaying ? badge! : const SizedBox.shrink(),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(3),
+                child: PlayingEqualizerGlyph(size: 12, color: Colors.white),
+              ),
             ),
           ),
         ),
@@ -307,6 +311,7 @@ class _OpenAreaState extends State<_OpenArea> {
     return Semantics(
       button: true,
       label: widget.label,
+      onTap: widget.onTap,
       excludeSemantics: true,
       child: Material(
         color: Colors.transparent,

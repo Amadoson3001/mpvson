@@ -449,6 +449,10 @@ extension PlayerControllerSession on PlayerController {
     _loadTimer = null;
     _resumeFloorTimer?.cancel();
     _resumeFloorTimer = null;
+    _upscalingSyncDebounceTimer?.cancel();
+    _upscalingSyncDebounceTimer = null;
+    _upscalingWatchdogTimer?.cancel();
+    _upscalingWatchdogTimer = null;
     try {
       await _startupPreferenceDrain;
       await _volumeDrain?.future;
@@ -539,6 +543,12 @@ extension PlayerControllerSession on PlayerController {
       // Continue disposing libmpv even if stream cancellation fails.
     }
     _stateSubscription = null;
+    try {
+      await _upscalingDimensionsSubscription?.cancel();
+    } on Object {
+      // Continue disposing libmpv even if stream cancellation fails.
+    }
+    _upscalingDimensionsSubscription = null;
     try {
       await _thumbnails?.dispose();
     } on Object {
@@ -715,6 +725,12 @@ extension PlayerControllerSession on PlayerController {
       // Continue disposing libmpv even if stream cancellation fails.
     }
     _stateSubscription = null;
+    try {
+      await _upscalingDimensionsSubscription?.cancel();
+    } on Object {
+      // Continue disposing libmpv even if stream cancellation fails.
+    }
+    _upscalingDimensionsSubscription = null;
     try {
       await _playback.dispose();
     } on Object {

@@ -33,8 +33,8 @@
 // |ANGLESurfaceManager| provides an abstraction around ANGLE to easily draw
 // OpenGL ES 2.0 content & read as D3D 11 texture using shared |HANDLE|.
 // * |Draw|: Takes callback where OpenGL ES 2.0 calls can be made for rendering,
-//           then copies the complete frame to the public texture and publishes
-//           an atomic snapshot.
+//           then publishes the completed target. Separate-device and ring
+//           configurations copy into a public texture before publication.
 // * |CopyPublishedSnapshot|: Thread-safe snapshot of the latest published
 //           shared handle, dimensions, generation, and backing refcount.
 
@@ -166,6 +166,9 @@ class ANGLESurfaceManager {
 
   // ANGLE
   EGLSurface surface_ = EGL_NO_SURFACE;
+  EGLSurface spare_surface_ = EGL_NO_SURFACE;
+  GLuint spare_tex_id_ = 0;
+  bool writing_internal_ = true;
   EGLDisplay display_ = EGL_NO_DISPLAY;
   EGLContext context_ = nullptr;
   EGLConfig config_ = nullptr;

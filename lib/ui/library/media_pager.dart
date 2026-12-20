@@ -150,7 +150,6 @@ class MediaPager {
 
   void _startRequest({bool keepItems = false}) {
     _request++;
-    _hasMore = false;
     _loading = false;
     _loadingMore = false;
     if (keepItems) {
@@ -160,6 +159,7 @@ class MediaPager {
       // beneath rows that are still on screen.
       return;
     }
+    _hasMore = false;
     _items.clear();
     _offset = 0;
     _hasLoaded = false;

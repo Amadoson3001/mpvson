@@ -12,6 +12,7 @@ import '../../../core/components/smooth_scroll_controller.dart';
 import '../../player_controller.dart';
 import 'floating_video_settings_display.dart';
 import 'floating_video_settings_tabs.dart';
+import 'settings_transition.dart';
 
 enum VideoSettingsTab { audioSubs, picture, playback, display }
 
@@ -345,8 +346,8 @@ class _FloatingVideoSettingsState extends State<FloatingVideoSettings>
   }
 
   Widget _buildTabContent(ThemeData theme, Color accent) {
-    return AppSectionReveal(
-      key: ValueKey<VideoSettingsTab>(_currentTab),
+    return SettingsTransition(
+      section: _currentTab,
       child: SmoothScrollBuilder(
         debugLabel: 'FloatingVideoSettings',
         builder: (context, controller) => SingleChildScrollView(
@@ -361,6 +362,7 @@ class _FloatingVideoSettingsState extends State<FloatingVideoSettings>
               onCommit: _commit,
             ),
             VideoSettingsTab.picture => FloatingPictureTab(
+              controller: widget.controller,
               draft: _draft,
               onChangeDraft: _changeDraft,
               onCommit: _commit,
@@ -453,6 +455,8 @@ class _TabPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.control),
         child: InkWell(
           onTap: onTap,
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadii.control),
           child: AnimatedContainer(
             duration: AppMotion.duration(context, AppMotion.quick),

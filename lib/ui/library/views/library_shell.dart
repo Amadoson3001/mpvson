@@ -173,7 +173,9 @@ class _LibraryShellState extends State<LibraryShell>
     _currentSection = widget.showSettings
         ? LibrarySection.settings
         : widget.initialSection;
-    _previousSection = widget.initialSection;
+    _previousSection = widget.initialSection == LibrarySection.nowPlaying
+        ? LibrarySection.home
+        : widget.initialSection;
     _isOnDemandQueueOpen = widget.queueOpen ?? false;
     _queueMounted = _isQueueOpen;
     _queueSlide = QueueSlideTransition(
@@ -304,7 +306,6 @@ class _LibraryShellState extends State<LibraryShell>
 
   void _openNowPlaying() {
     if (_currentSection == LibrarySection.nowPlaying &&
-        _nowPlayingMorph.value > 0 &&
         _nowPlayingMorph.targetForward) {
       return;
     }
@@ -315,7 +316,9 @@ class _LibraryShellState extends State<LibraryShell>
       widget.onCloseSettings?.call();
       _currentSection = _previousSection;
     }
-    _previousSection = _currentSection;
+    if (_currentSection != LibrarySection.nowPlaying) {
+      _previousSection = _currentSection;
+    }
     _currentSection = LibrarySection.nowPlaying;
     unawaited(_nowPlayingMorph.drive(true));
     if (mounted) setState(() {});
@@ -480,7 +483,8 @@ class _LibraryShellState extends State<LibraryShell>
                               0.0,
                               1.0,
                             );
-                            final sheetUp = progress > 0;
+                            final sheetUp =
+                                _nowPlayingMorph.targetForward || progress > 0;
                             final lowPower = AppMotion.lowPower(context);
                             final scale = (!lowPower && progress > 0.001)
                                 ? (1.0 - 0.015 * progress)
@@ -489,9 +493,12 @@ class _LibraryShellState extends State<LibraryShell>
                               excluding: sheetUp,
                               child: ExcludeSemantics(
                                 excluding: sheetUp,
-                                child: Transform.scale(
-                                  scale: scale,
-                                  child: child!,
+                                child: IgnorePointer(
+                                  ignoring: sheetUp,
+                                  child: Transform.scale(
+                                    scale: scale,
+                                    child: child!,
+                                  ),
                                 ),
                               ),
                             );
@@ -543,7 +550,7 @@ class _LibraryShellState extends State<LibraryShell>
               animation: _sidebarSlide.progress,
               child: RepaintBoundary(
                 child: ShellSideNav(
-                  section: _currentSection,
+                  section: effectiveSection,
                   onSelect: _selectSection,
                   collapsed: sidebarCollapsed,
                   expandProgress: _sidebarSlide.progress,
@@ -589,7 +596,7 @@ class _LibraryShellState extends State<LibraryShell>
                 ),
                 if (effectiveSection != LibrarySection.home)
                   LibraryTopBar(
-                    section: _currentSection,
+                    section: effectiveSection,
                     compact: isCompact,
                     canDockQueue: !isCompact,
                     queueOpen: _isQueueOpen,
@@ -806,6 +813,10 @@ class _LibraryShellState extends State<LibraryShell>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      sheetAnimationStyle: AnimationStyle(
+        duration: AppMotion.scaled(context, AppMotion.sheetEnter),
+        reverseDuration: AppMotion.scaled(context, AppMotion.sheetExit),
+      ),
       backgroundColor: context.palette.surface,
       builder: (sheetContext) => SizedBox(
         height: MediaQuery.sizeOf(sheetContext).height * 0.8,
@@ -867,14 +878,10 @@ class _LibraryShellState extends State<LibraryShell>
         if (visibility <= 0.001) {
           return const SizedBox.shrink();
         }
-        if (AppMotion.reduce(context) || visibility >= 0.999) {
-          return child!;
-        }
-        // Rigid slide-up: the bar translates with the growing slot and is
-        // revealed by the clip. No fade, no scale, no per-tick bar rebuild.
-        // The clip exists only during the reveal; steady state must stay
-        // unclipped so the seek preview can float above the bar.
+        // Preserve the mounted controls and artwork when the clip opens
+        // for the seek preview at rest.
         return ClipRect(
+          clipBehavior: visibility >= 0.999 ? Clip.none : Clip.hardEdge,
           child: Align(
             alignment: Alignment.topCenter,
             heightFactor: visibility,

@@ -36,6 +36,10 @@ abstract final class AppMotion {
   /// Default spatial move: a surface settling into a new seat.
   static const Duration spatialDefault = Duration(milliseconds: 240);
 
+  /// Long spatial move: a panel pushing the video aside, where the neighbor
+  /// has to make room at the same pace.
+  static const Duration spatialSlow = Duration(milliseconds: 300);
+
   /// Micro feedback: a press, a toggle.
   static const Duration effectsFast = Duration(milliseconds: 90);
 
@@ -58,6 +62,15 @@ abstract final class AppMotion {
   static const Duration press = Duration(milliseconds: 80);
   static const Duration hover = Duration(milliseconds: 120);
   static const Duration stage = Duration(milliseconds: 140);
+
+  /// Sheet expansion and collapse timings for Now Playing morph transition.
+  static const Duration sheetEnter = spatialDefault;
+  static const Duration sheetExit = spatialFast;
+
+  /// Side-panel push-aside timings: the queue slides in beside the video while
+  /// the picture makes room at the same pace.
+  static const Duration panelEnter = spatialSlow;
+  static const Duration panelExit = spatialFast;
 
   /// Start scale for the dialog morph. The surface grows from the trigger
   /// point with a leading opacity ramp.
@@ -192,7 +205,7 @@ abstract final class AppMotion {
   }
 
   static bool reduce(BuildContext context) =>
-      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   /// Reduced motion or constrained CPU/GPU/RAM hardware. Decorative scale,
   /// blur and multi-layer transitions are skipped without changing layout.
@@ -219,7 +232,7 @@ abstract final class AppMotion {
 ///
 /// The child is revealed once over [duration], fading in while scaling from
 /// [beginScale] to its natural size. Reduced-motion or low-power settings
-/// render the child directly, with no opacity or transform animation.
+/// settle immediately without remounting the child.
 class AppMotionReveal extends StatefulWidget {
   const AppMotionReveal({
     super.key,
@@ -292,8 +305,7 @@ class _AppMotionRevealState extends State<AppMotionReveal>
 
   @override
   Widget build(BuildContext context) {
-    if (_skipMotion) return widget.child;
-
+    // Keep the same element tree when motion preferences change.
     return FadeTransition(
       opacity: _curved,
       // Keep controls usable during the brief opening fade.
@@ -380,8 +392,7 @@ class _AppSectionRevealState extends State<AppSectionReveal>
 
   @override
   Widget build(BuildContext context) {
-    if (_skipMotion) return widget.child;
-
+    // Keep the same element tree when motion preferences change.
     return FadeTransition(
       opacity: _curved,
       alwaysIncludeSemantics: true,
@@ -415,10 +426,11 @@ Future<T?> showMorphDialog<T>({
           MaterialLocalizations,
         )?.modalBarrierDismissLabel ??
         'Close dialog',
-    transitionDuration: AppMotion.scaled(context, AppMotion.spatialFast),
+    transitionDuration: AppMotion.lowPower(context)
+        ? Duration.zero
+        : AppMotion.scaled(context, AppMotion.spatialFast),
     pageBuilder: (context, animation, secondaryAnimation) => builder(context),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
-      if (AppMotion.lowPower(context)) return child;
       return _MorphDialogTransition(
         animation: animation,
         anchor: anchor,

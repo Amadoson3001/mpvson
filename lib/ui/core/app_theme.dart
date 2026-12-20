@@ -64,10 +64,24 @@ abstract final class AppTheme {
   static ThemeData darkTheme({
     Color accent = AppColors.lamp,
     bool oledBlack = false,
-  }) => _buildTheme(AppChrome.dark(accent: accent, oledBlack: oledBlack));
+  }) => _themeFor(Brightness.dark, accent, oledBlack);
 
   static ThemeData lightTheme({Color accent = AppColors.lampLight}) =>
-      _buildTheme(AppChrome.light(accent: accent));
+      _themeFor(Brightness.light, accent, false);
+
+  // Keep both application themes hot while artwork accents change.
+  static final _themes = <(Brightness, Color, bool), ThemeData>{};
+
+  static ThemeData _themeFor(Brightness brightness, Color accent, bool oled) {
+    final key = (brightness, accent, oled);
+    final cached = _themes.remove(key);
+    if (cached != null) return _themes[key] = cached;
+    final chrome = brightness == Brightness.dark
+        ? AppChrome.dark(accent: accent, oledBlack: oled)
+        : AppChrome.light(accent: accent);
+    if (_themes.length >= 6) _themes.remove(_themes.keys.first);
+    return _themes[key] = _buildTheme(chrome);
+  }
 
   /// One assembler for every brightness, accent and OLED combination: the
   /// [AppChrome] factories resolve the palette (including the readable

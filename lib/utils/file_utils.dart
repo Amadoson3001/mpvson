@@ -63,13 +63,13 @@ String? normalizeLocalPath(
   }
 
   if (windows) {
-    if (candidate.startsWith('/') &&
-        candidate.length > 2 &&
-        RegExp(r'^[a-zA-Z]:').hasMatch(candidate.substring(1))) {
+    if (candidate.length > 2 &&
+        candidate.codeUnitAt(0) == 0x2F /* '/' */ &&
+        _isAsciiDrivePrefix(candidate, 1)) {
       candidate = candidate.substring(1);
     }
     candidate = candidate.replaceAll('/', r'\');
-    if (candidate.length == 2 && RegExp(r'^[a-zA-Z]:$').hasMatch(candidate)) {
+    if (candidate.length == 2 && _isAsciiDrivePrefix(candidate, 0)) {
       candidate = '$candidate\\';
     }
     final ctx = p.windows;
@@ -84,6 +84,14 @@ String? normalizeLocalPath(
       ? candidate
       : ctx.absolute(candidate);
   return ctx.normalize(resolved);
+}
+
+bool _isAsciiDrivePrefix(String value, int index) {
+  if (index + 1 >= value.length) return false;
+  final letter = value.codeUnitAt(index) | 0x20;
+  return letter >= 0x61 /* 'a' */ &&
+      letter <= 0x7A /* 'z' */ &&
+      value.codeUnitAt(index + 1) == 0x3A /* ':' */;
 }
 
 class _RevealTarget {

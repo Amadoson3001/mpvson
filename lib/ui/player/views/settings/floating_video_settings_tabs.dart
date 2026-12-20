@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../../../../domain/models/playback_settings.dart';
+import '../../../../domain/models/upscaling_policy.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/toast/app_toast.dart';
 import '../../player_controller.dart';
@@ -131,11 +132,13 @@ class FloatingAudioSubsTab extends StatelessWidget {
 class FloatingPictureTab extends StatelessWidget {
   const FloatingPictureTab({
     super.key,
+    required this.controller,
     required this.draft,
     required this.onChangeDraft,
     required this.onCommit,
   });
 
+  final PlayerController controller;
   final PlaybackSettings draft;
   final ValueChanged<PlaybackSettings> onChangeDraft;
   final ValueChanged<PlaybackSettings> onCommit;
@@ -147,6 +150,18 @@ class FloatingPictureTab extends StatelessWidget {
         draft.contrast != 0 ||
         draft.saturation != 0 ||
         draft.gamma != 0;
+    final upscalingAvailability = resolveUpscalingAvailability(
+      hardwareProfile: controller.hardwareProfile,
+      settings: draft,
+    );
+    final upscalingSubtitle = !upscalingAvailability.isSupported
+        ? upscalingAvailability.disabledReason
+        : draft.upscalingMode == UpscalingMode.off
+        ? 'Sharpens 720p and lower videos for movies and anime.'
+        : controller.upscalingDecision.statusSummary(
+            draft.upscalingMode,
+            upscalingAvailability,
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -173,6 +188,65 @@ class FloatingPictureTab extends StatelessWidget {
                 if (p != null) onCommit(draft.copyWith(qualityPreset: p));
               },
             ),
+            DropdownSettingTile<UpscalingMode>(
+              key: const ValueKey('floating-upscaling-mode'),
+              icon: Icons.auto_fix_high_rounded,
+              label: 'Smart upscaling',
+              subtitle: upscalingSubtitle,
+              enabled: upscalingAvailability.isSupported,
+              value: upscalingAvailability.isSupported
+                  ? draft.upscalingMode
+                  : UpscalingMode.off,
+              items: UpscalingMode.values
+                  .map(
+                    (mode) => DropdownMenuItem<UpscalingMode>(
+                      value: mode,
+                      child: Text(mode.label),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (mode) {
+                if (mode != null) {
+                  onCommit(draft.copyWith(upscalingMode: mode));
+                }
+              },
+            ),
+            if (upscalingAvailability.isSupported &&
+                draft.upscalingMode != UpscalingMode.off) ...[
+              DropdownSettingTile<UpscalingMethod>(
+                key: const ValueKey('floating-upscaling-method'),
+                icon: Icons.tune_rounded,
+                label: 'Upscaling style',
+                subtitle: draft.upscalingMethod.description,
+                value: draft.upscalingMethod,
+                items: UpscalingMethod.values
+                    .map(
+                      (method) => DropdownMenuItem<UpscalingMethod>(
+                        value: method,
+                        child: Text(method.label),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (method) {
+                  if (method != null) {
+                    onCommit(draft.copyWith(upscalingMethod: method));
+                  }
+                },
+              ),
+              ModernSliderTile(
+                key: const ValueKey('floating-upscaling-intensity'),
+                label: 'Upscaling intensity',
+                value: draft.upscalingIntensity,
+                min: 0,
+                max: 1,
+                divisions: 10,
+                formatValue: _formatUpscalingIntensity,
+                onChanged: (val) =>
+                    onChangeDraft(draft.copyWith(upscalingIntensity: val)),
+                onChangeEnd: (val) =>
+                    onCommit(draft.copyWith(upscalingIntensity: val)),
+              ),
+            ],
           ],
         ),
         SettingsCardGroup(
@@ -241,6 +315,13 @@ class FloatingPictureTab extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  static String _formatUpscalingIntensity(double value) {
+    final pct = (value.clamp(0.0, 1.0) * 100).round();
+    if (pct == 0) return 'Soft';
+    if (pct <= 50) return '$pct% (Clean)';
+    return '$pct% (Crisp)';
   }
 }
 

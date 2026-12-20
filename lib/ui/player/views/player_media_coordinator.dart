@@ -194,7 +194,11 @@ class PlayerMediaCoordinator {
     if (urlPrompt != null) {
       final url = await withControlsVisible(() => urlPrompt!(context));
       if (url == null || url.trim().isEmpty) return;
-      await openPaths([url.trim()], append: defaultEnqueue);
+      await openPaths(
+        [url.trim()],
+        append: defaultEnqueue,
+        playNow: !defaultEnqueue,
+      );
       return;
     }
     final recentUrls = controller.saveNetworkUrls
@@ -206,14 +210,16 @@ class PlayerMediaCoordinator {
     final result = await withControlsVisible(
       () => OpenUrlDialog.show(
         context,
-        allowEnqueue: true,
+        enqueueOnly: defaultEnqueue,
         recentUrls: recentUrls,
       ),
     );
     if (result == null || result.url.trim().isEmpty) return;
-    await openPaths([
-      result.url.trim(),
-    ], append: defaultEnqueue || result.enqueue);
+    await openPaths(
+      [result.url.trim()],
+      append: result.enqueue,
+      playNow: !result.enqueue,
+    );
   }
 
   Future<void> addQueueUrl() => openUrl(defaultEnqueue: true);

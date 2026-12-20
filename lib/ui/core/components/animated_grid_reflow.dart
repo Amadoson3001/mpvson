@@ -437,9 +437,8 @@ class _GridReflowScopeState extends State<GridReflowScope>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.bypassWhenParentReflowing || _skipMotion) {
-      return widget.child;
-    }
+    // Removing the wrappers during shell motion would recreate the grid
+    // and discard its scroll position and loaded artwork twice per toggle.
     return FadeTransition(
       opacity: _opacity,
       child: ScaleTransition(
@@ -524,7 +523,6 @@ class _SliverGridSettleState extends State<SliverGridSettle>
 
   @override
   Widget build(BuildContext context) {
-    if (_skipMotion) return widget.sliver;
     return SliverFadeTransition(opacity: _opacity, sliver: widget.sliver);
   }
 }
@@ -557,12 +555,16 @@ class GridReflowItem extends StatelessWidget {
       animation: controller,
       child: child,
       builder: (context, child) {
-        if (!controller.isReflowing) return child!;
+        if (!controller.isReflowing) {
+          return Transform(transform: Matrix4.identity(), child: child);
+        }
 
         final p = controller.progress.clamp(0.0, 1.0);
         final fromRect = controller.fromRectFor(index);
         final toRect = controller.currentMetrics.rectFor(index);
-        if (toRect.width <= 0.0 || toRect.height <= 0.0) return child!;
+        if (toRect.width <= 0.0 || toRect.height <= 0.0) {
+          return Transform(transform: Matrix4.identity(), child: child);
+        }
 
         final inv = 1.0 - p;
         final dx = (fromRect.left - toRect.left) * inv;
@@ -570,14 +572,11 @@ class GridReflowItem extends StatelessWidget {
         final sx = lerpDouble(fromRect.width / toRect.width, 1.0, p)!;
         final sy = lerpDouble(fromRect.height / toRect.height, 1.0, p)!;
 
-        return Transform.translate(
-          offset: Offset(dx, dy),
-          child: Transform.scale(
-            scaleX: sx,
-            scaleY: sy,
-            alignment: Alignment.topLeft,
-            child: child,
-          ),
+        return Transform(
+          transform: Matrix4.identity()
+            ..translateByDouble(dx, dy, 0, 1)
+            ..scaleByDouble(sx, sy, 1, 1),
+          child: child,
         );
       },
     );

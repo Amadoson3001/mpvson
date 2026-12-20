@@ -17,6 +17,45 @@ import '../../../domain/models/media_query.dart';
 
 part 'library_schema.dart';
 
+/// Lightweight projection used by incremental scanning to skip unchanged files
+/// in a single batched RPC instead of N full `SELECT *` queries.
+@immutable
+class MediaEnrichmentCheckpoint {
+  const MediaEnrichmentCheckpoint({
+    required this.kind,
+    required this.durationMs,
+    required this.fileSize,
+    required this.modifiedAtMs,
+    required this.hasVideoInfo,
+  });
+
+  final MediaKind kind;
+  final int durationMs;
+  final int fileSize;
+  final int? modifiedAtMs;
+  final bool hasVideoInfo;
+
+  factory MediaEnrichmentCheckpoint.fromMap(Map<String, Object?> map) {
+    final kindStr = map['kind'] as String?;
+    final kind = MediaKind.values.firstWhere(
+      (k) => k.name == kindStr,
+      orElse: () => MediaKind.unknown,
+    );
+    return MediaEnrichmentCheckpoint(
+      kind: kind,
+      durationMs: (map['duration_ms'] as int?) ?? 0,
+      fileSize: (map['file_size'] as int?) ?? 0,
+      modifiedAtMs: map['modified_at'] as int?,
+      hasVideoInfo:
+          map['video_codec'] != null ||
+          map['video_width'] != null ||
+          map['video_height'] != null ||
+          map['video_fps'] != null ||
+          map['video_bitrate'] != null,
+    );
+  }
+}
+
 /// Data payload for batch metadata updates.
 @immutable
 class MediaEnrichmentData {
@@ -491,6 +530,36 @@ class LibraryDatabase {
   // BATCH OPERATIONS
   // ---------------------------------------------------------------------------
 
+  /// Batch lookup of minimal enrichment checkpoint columns for [paths].
+  ///
+  /// Replaces N+1 `getMediaByCanonicalSource` isolate round-trips during
+  /// incremental scans with a single batched SQLite query.
+  Future<Map<String, MediaEnrichmentCheckpoint>> getEnrichmentCheckpoints(
+    List<String> paths,
+  ) async {
+    if (paths.isEmpty) return const <String, MediaEnrichmentCheckpoint>{};
+    final res = await _send<dynamic>('getEnrichmentCheckpoints', paths);
+    final raw = (res as Map).cast<String, Object?>();
+    final out = <String, MediaEnrichmentCheckpoint>{};
+    for (final entry in raw.entries) {
+      final row = (entry.value as Map).cast<String, Object?>();
+      out[entry.key] = MediaEnrichmentCheckpoint.fromMap(row);
+    }
+    return out;
+  }
+
+  /// Marks availability for a batch of canonical sources in one transaction.
+  Future<void> batchMarkFilesAvailability(
+    List<String> paths,
+    bool isAvailable,
+  ) async {
+    if (paths.isEmpty) return;
+    await _send<dynamic>('batchMarkFilesAvailability', <String, Object?>{
+      'paths': paths,
+      'isAvailable': isAvailable,
+    });
+  }
+
   /// Batch upsert discovered file paths.
   ///
   /// Existing items retain enriched metadata while updating availability,
@@ -718,11 +787,18 @@ class LibraryDatabase {
     });
   }
 
-  /// Gets all entries of a playlist, including joined MediaItemRecord data.
+  /// Gets entries of a playlist, including joined MediaItemRecord data.
+  ///
+  /// When [limit] is provided, applies it in the database after playlist order
+  /// is established.
   Future<List<PlaylistEntryRecord>> getPlaylistEntries(
-    String playlistId,
-  ) async {
-    final res = await _send<dynamic>('getPlaylistEntries', playlistId);
+    String playlistId, {
+    int? limit,
+  }) async {
+    final res = await _send<dynamic>('getPlaylistEntries', <String, Object?>{
+      'playlistId': playlistId,
+      'limit': limit,
+    });
     return (res as List)
         .map((e) => _playlistEntryFromMap((e as Map).cast<String, Object?>()))
         .toList();
@@ -895,7 +971,9 @@ void _databaseIsolateEntryPoint(_DbInitParams params) {
     try {
       final result = _dispatchAction(database, message.action, message.params);
       message.replyPort.send(_DbResponse(id: message.id, result: result));
-      scheduleIdleOptimization();
+      if (!_readOnlyActions.contains(message.action)) {
+        scheduleIdleOptimization();
+      }
     } catch (e, st) {
       message.replyPort.send(
         _DbResponse(
@@ -1123,31 +1201,14 @@ Object? _dispatchAction(Database db, String action, Object? params) {
     case 'refreshFolderFileCount':
       final folderPath = _canonicalFolderKey(params as String);
       final root = MediaEntry.canonicalSource(folderPath);
-      final rootSlash = root.replaceAll(r'\', '/');
-      final rootBackslash = root.replaceAll('/', r'\');
-      final prefixSlash = rootSlash.endsWith('/') ? rootSlash : '$rootSlash/';
-      final prefixBackslash = rootBackslash.endsWith(r'\')
-          ? rootBackslash
-          : '$rootBackslash\\';
+      final (withinPredicate, withinArgs) = _canonicalSourceUnderRoot(root);
       final rows = db.select(
         '''
         SELECT COUNT(*) AS count FROM media
         WHERE is_available = 1 AND is_in_library = 1
-          AND (
-            canonical_source = ?
-            OR canonical_source = ?
-            OR substr(canonical_source, 1, ?) = ?
-            OR substr(canonical_source, 1, ?) = ?
-          )
+          AND (canonical_source = ? OR $withinPredicate)
         ''',
-        [
-          rootSlash,
-          rootBackslash,
-          prefixSlash.length,
-          prefixSlash,
-          prefixBackslash.length,
-          prefixBackslash,
-        ],
+        [root, ...withinArgs],
       );
       final count = rows.first['count'] as int;
       db.execute('UPDATE folders SET file_count = ? WHERE path = ?', [
@@ -1218,10 +1279,12 @@ Object? _dispatchAction(Database db, String action, Object? params) {
     case 'getMediaByCanonicalSource':
       final canonicalSource = params as String;
       final canon = MediaEntry.canonicalSource(canonicalSource);
-      final rows = db.select(
-        'SELECT * FROM media WHERE canonical_source = ? OR canonical_source = ?',
-        [canonicalSource, canon],
-      );
+      final rows = canonicalSource == canon
+          ? db.select('SELECT * FROM media WHERE canonical_source = ?', [canon])
+          : db.select(
+              'SELECT * FROM media WHERE canonical_source = ? OR canonical_source = ?',
+              [canonicalSource, canon],
+            );
       if (rows.isEmpty) return null;
       return Map<String, Object?>.from(rows.first);
 
@@ -1277,6 +1340,17 @@ Object? _dispatchAction(Database db, String action, Object? params) {
       return null;
 
     // ---------------- Batch Operations ----------------
+    case 'getEnrichmentCheckpoints':
+      final paths = (params as List).cast<String>();
+      return _getEnrichmentCheckpoints(db, paths);
+
+    case 'batchMarkFilesAvailability':
+      final map = (params as Map).cast<String, Object?>();
+      final paths = (map['paths'] as List).cast<String>();
+      final isAvailable = (map['isAvailable'] as bool) ? 1 : 0;
+      _batchMarkFilesAvailability(db, paths, isAvailable);
+      return null;
+
     case 'batchUpsertDiscoveredFiles':
       final paths = (params as List).cast<String>();
       _batchUpsertPaths(db, paths);
@@ -1724,7 +1798,13 @@ Object? _dispatchAction(Database db, String action, Object? params) {
             'UPDATE playlist_entries SET position = ? WHERE id = ?',
           );
           try {
-            for (var i = 0; i < idList.length; i++) {
+            final rangeStart = actualOldIndex < insertionIndex
+                ? actualOldIndex
+                : insertionIndex;
+            final rangeEnd = actualOldIndex > insertionIndex
+                ? actualOldIndex
+                : insertionIndex;
+            for (var i = rangeStart; i <= rangeEnd; i++) {
               stmt.execute([i, idList[i]]);
             }
           } finally {
@@ -1744,9 +1824,10 @@ Object? _dispatchAction(Database db, String action, Object? params) {
       return null;
 
     case 'getPlaylistEntries':
-      final playlistId = params as String;
-      final rows = db.select(
-        '''
+      final request = (params as Map).cast<String, Object?>();
+      final playlistId = request['playlistId'] as String;
+      final limit = request['limit'] as int?;
+      final rows = db.select('''
         SELECT
           pe.id AS entry_id,
           pe.playlist_id,
@@ -1788,9 +1869,8 @@ Object? _dispatchAction(Database db, String action, Object? params) {
         LEFT JOIN media m ON pe.media_id = m.id
         WHERE pe.playlist_id = ?
         ORDER BY pe.position ASC
-        ''',
-        [playlistId],
-      );
+        ${limit == null ? '' : 'LIMIT ?'}
+        ''', limit == null ? [playlistId] : [playlistId, limit]);
 
       final resultList = <Map<String, Object?>>[];
       for (final r in rows) {
@@ -2098,6 +2178,22 @@ void _reconcileMissingCandidates(
   bool Function(String source)? shouldKeep,
   bool inTransaction = false,
 }) {
+  // Perform any filesystem stat checks *before* opening the SQLite write
+  // transaction so slow/disconnected drives never hold the write lock open.
+  final toMarkUnavailable = <String>[];
+  for (final row in candidateRows) {
+    final source = row['canonical_source'] as String;
+    final path = MediaEntry.canonicalSource(row['path'] as String);
+    if ((p.equals(root, path) || p.isWithin(root, path)) &&
+        !(shouldKeep?.call(source) ?? false)) {
+      if (revalidateWithStat && File(row['path'] as String).existsSync()) {
+        continue;
+      }
+      toMarkUnavailable.add(source);
+    }
+  }
+  if (toMarkUnavailable.isEmpty) return;
+
   if (!inTransaction) {
     db.execute('BEGIN TRANSACTION');
   }
@@ -2106,20 +2202,8 @@ void _reconcileMissingCandidates(
       'UPDATE media SET is_available = 0 WHERE canonical_source = ?',
     );
     try {
-      for (final row in candidateRows) {
-        final source = row['canonical_source'] as String;
-        final path = MediaEntry.canonicalSource(row['path'] as String);
-        if ((p.equals(root, path) || p.isWithin(root, path)) &&
-            !(shouldKeep?.call(source) ?? false)) {
-          // A watcher add that lands while a scan is in flight can be missing
-          // from the discovered snapshot; re-stating each candidate keeps
-          // mid-scan additions from being marked unavailable. The re-stat is
-          // skipped when the folder root itself is gone.
-          if (revalidateWithStat && File(row['path'] as String).existsSync()) {
-            continue;
-          }
-          statement.execute([source]);
-        }
+      for (final source in toMarkUnavailable) {
+        statement.execute([source]);
       }
     } finally {
       statement.close();
@@ -2207,7 +2291,9 @@ void _batchUpsertPaths(
       for (var i = start; i < end; i++) {
         final rawPath = paths[i];
         final normalized = MediaEntry.normalizeSourcePath(rawPath);
-        final canonical = MediaEntry.canonicalSource(rawPath);
+        final canonical = MediaEntry.isNetworkUrl(normalized)
+            ? MediaEntry.canonicalSource(normalized)
+            : (Platform.isWindows ? normalized.toLowerCase() : normalized);
         chunk.add((normalized: normalized, canonical: canonical));
         if (!existingByCanonical.containsKey(canonical) &&
             seenLookup.add(canonical)) {
@@ -2290,7 +2376,7 @@ void _batchUpdateMetadata(Database db, List<Map<dynamic, dynamic>> updates) {
 
   db.execute('BEGIN TRANSACTION;');
   try {
-    final stmt = db.prepare('''
+    final stmtCanon = db.prepare('''
       UPDATE media SET
         kind = ?,
         title = ?,
@@ -2315,43 +2401,101 @@ void _batchUpdateMetadata(Database db, List<Map<dynamic, dynamic>> updates) {
         video_bitrate = ?,
         file_size = ?,
         modified_at = ?
-      WHERE canonical_source = ? OR canonical_source = ?
+      WHERE canonical_source = ?
     ''');
+    PreparedStatement? stmtFallback;
     try {
       for (final rawItem in updates) {
         final u = rawItem.cast<String, Object?>();
         final rawSource = u['canonicalSource'] as String;
         final canon = MediaEntry.canonicalSource(rawSource);
-        stmt.execute([
-          u['kind'],
-          u['title'],
-          u['artist'],
-          u['albumArtist'],
-          u['album'],
-          u['genre'],
-          u['year'],
-          u['trackNumber'],
-          u['discNumber'],
-          u['durationMs'],
-          u['artworkUri'],
-          u['audioCodec'],
-          u['sampleRate'],
-          u['channels'],
-          u['bitrate'],
-          u['bitsPerSample'],
-          u['videoCodec'],
-          u['videoWidth'],
-          u['videoHeight'],
-          u['videoFps'],
-          u['videoBitrate'],
-          u['fileSize'],
-          u['modifiedAt'],
-          rawSource,
-          canon,
-        ]);
+        if (rawSource == canon) {
+          stmtCanon.execute([
+            u['kind'],
+            u['title'],
+            u['artist'],
+            u['albumArtist'],
+            u['album'],
+            u['genre'],
+            u['year'],
+            u['trackNumber'],
+            u['discNumber'],
+            u['durationMs'],
+            u['artworkUri'],
+            u['audioCodec'],
+            u['sampleRate'],
+            u['channels'],
+            u['bitrate'],
+            u['bitsPerSample'],
+            u['videoCodec'],
+            u['videoWidth'],
+            u['videoHeight'],
+            u['videoFps'],
+            u['videoBitrate'],
+            u['fileSize'],
+            u['modifiedAt'],
+            canon,
+          ]);
+        } else {
+          stmtFallback ??= db.prepare('''
+            UPDATE media SET
+              kind = ?,
+              title = ?,
+              artist = ?,
+              album_artist = ?,
+              album = ?,
+              genre = ?,
+              year = ?,
+              track_number = ?,
+              disc_number = ?,
+              duration_ms = ?,
+              artwork_uri = ?,
+              audio_codec = ?,
+              sample_rate = ?,
+              channels = ?,
+              bitrate = ?,
+              bits_per_sample = ?,
+              video_codec = ?,
+              video_width = ?,
+              video_height = ?,
+              video_fps = ?,
+              video_bitrate = ?,
+              file_size = ?,
+              modified_at = ?
+            WHERE canonical_source = ? OR canonical_source = ?
+          ''');
+          stmtFallback.execute([
+            u['kind'],
+            u['title'],
+            u['artist'],
+            u['albumArtist'],
+            u['album'],
+            u['genre'],
+            u['year'],
+            u['trackNumber'],
+            u['discNumber'],
+            u['durationMs'],
+            u['artworkUri'],
+            u['audioCodec'],
+            u['sampleRate'],
+            u['channels'],
+            u['bitrate'],
+            u['bitsPerSample'],
+            u['videoCodec'],
+            u['videoWidth'],
+            u['videoHeight'],
+            u['videoFps'],
+            u['videoBitrate'],
+            u['fileSize'],
+            u['modifiedAt'],
+            rawSource,
+            canon,
+          ]);
+        }
       }
     } finally {
-      stmt.close();
+      stmtCanon.close();
+      stmtFallback?.close();
     }
     db.execute('COMMIT;');
   } catch (_) {
@@ -2360,10 +2504,11 @@ void _batchUpdateMetadata(Database db, List<Map<dynamic, dynamic>> updates) {
   }
 }
 
+final RegExp _ftsTokenSplitter = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
 String? _buildFts5Query(String query) {
-  final regex = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
   final tokens = query
-      .split(regex)
+      .split(_ftsTokenSplitter)
       .map((t) => t.trim())
       .where((t) => t.isNotEmpty)
       .toList();
@@ -2636,6 +2781,102 @@ PlaylistRecord _playlistFromMap(Map<String, Object?> map) {
     updatedAt: DateTime.fromMillisecondsSinceEpoch(map['updated_at'] as int),
     entryCount: (map['entry_count'] as int?) ?? 0,
   );
+}
+
+const Set<String> _readOnlyActions = <String>{
+  'getJournalMode',
+  'selectRaw',
+  'getFolder',
+  'getAllFolders',
+  'getMediaById',
+  'getMediaByCanonicalSource',
+  'getMediaByPath',
+  'getEnrichmentCheckpoints',
+  'queryMedia',
+  'getMediaCount',
+  'getDistinctArtists',
+  'getDistinctAlbums',
+  'getArtistSummaries',
+  'getAlbumSummaries',
+  'getPlaylist',
+  'getAllPlaylists',
+  'getPlaylistEntries',
+  'getPlaylistEntryMediaIds',
+  'getMediaIdsInPlaylist',
+};
+
+Map<String, Map<String, Object?>> _getEnrichmentCheckpoints(
+  Database db,
+  List<String> paths,
+) {
+  final result = <String, Map<String, Object?>>{};
+  if (paths.isEmpty) return result;
+  const chunkSize = 500;
+  for (var start = 0; start < paths.length; start += chunkSize) {
+    final end = (start + chunkSize < paths.length)
+        ? start + chunkSize
+        : paths.length;
+    final keys = <String>[];
+    final seen = <String>{};
+    for (var i = start; i < end; i++) {
+      final canon = MediaEntry.canonicalSource(paths[i]);
+      if (seen.add(canon)) {
+        keys.add(canon);
+      }
+    }
+    if (keys.isEmpty) continue;
+    final placeholders = List<String>.filled(keys.length, '?').join(',');
+    final rows = db.select(
+      '''
+      SELECT canonical_source, kind, duration_ms, file_size, modified_at,
+             video_codec, video_width, video_height, video_fps, video_bitrate
+      FROM media
+      WHERE canonical_source IN ($placeholders)
+      ''',
+      keys,
+    );
+    for (final row in rows) {
+      final canon = row['canonical_source'] as String;
+      result[canon] = <String, Object?>{
+        'kind': row['kind'],
+        'duration_ms': row['duration_ms'],
+        'file_size': row['file_size'],
+        'modified_at': row['modified_at'],
+        'video_codec': row['video_codec'],
+        'video_width': row['video_width'],
+        'video_height': row['video_height'],
+        'video_fps': row['video_fps'],
+        'video_bitrate': row['video_bitrate'],
+      };
+    }
+  }
+  return result;
+}
+
+void _batchMarkFilesAvailability(
+  Database db,
+  List<String> paths,
+  int isAvailable,
+) {
+  if (paths.isEmpty) return;
+  db.execute('BEGIN TRANSACTION;');
+  try {
+    final stmt = db.prepare(
+      'UPDATE media SET is_available = ? WHERE canonical_source = ?',
+    );
+    try {
+      for (final raw in paths) {
+        final canon = MediaEntry.canonicalSource(raw);
+        stmt.execute([isAvailable, canon]);
+      }
+    } finally {
+      stmt.close();
+    }
+    db.execute('COMMIT;');
+  } catch (_) {
+    db.execute('ROLLBACK;');
+    rethrow;
+  }
 }
 
 PlaylistEntryRecord _playlistEntryFromMap(Map<String, Object?> map) {
