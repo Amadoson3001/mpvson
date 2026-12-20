@@ -698,7 +698,9 @@ extension PlayerControllerEngine on PlayerController {
       );
     }
     if (!snapshot.completed) _completionHandled = false;
-    if (current != null && _engineHasMedia) {
+    if (_resumeFloor != null &&
+        _engineHasMedia &&
+        _queueSnapshot.current != null) {
       _consumePendingResume();
     }
     if (!_isStopped &&
@@ -711,12 +713,15 @@ extension PlayerControllerEngine on PlayerController {
       unawaited(_advance(fromCompletion: true));
     }
 
+    // Classification only needs the path. Avoid copying the current entry
+    // with live progress on each playback report.
+    final entry = _queueSnapshot.current;
     final oldKind = _mediaKind;
     _mediaKind = PlayerController._classifyMediaKind(
-      entry: current,
+      entry: entry,
       snapshot: snapshot,
     );
-    if (current != null && _metadata.duration != duration) {
+    if (entry != null && _metadata.duration != duration) {
       _metadata = _metadata.copyWith(duration: duration);
     }
 
@@ -738,7 +743,7 @@ extension PlayerControllerEngine on PlayerController {
         snapshot.completed != wasCompleted ||
         oldStreamPlaybackState != snapshot.streamPlaybackState;
 
-    _publishPosition(position);
+    _publishPosition(position, immediate: false);
     if (oldDuration != duration) {
       durationListenable.value = duration;
     }
@@ -759,12 +764,12 @@ extension PlayerControllerEngine on PlayerController {
       _seekPreview.setAudio(isAudio);
     }
     if (_engineHasMedia &&
-        current != null &&
-        MediaEntry.isNetworkUrl(current!.path) &&
+        entry != null &&
         snapshot.streamPlaybackState.streamUrl.isNotEmpty &&
         oldStreamPlaybackState.streamUrl !=
-            snapshot.streamPlaybackState.streamUrl) {
-      _syncSeekPreviewSource(current!);
+            snapshot.streamPlaybackState.streamUrl &&
+        MediaEntry.isNetworkUrl(entry.path)) {
+      _syncSeekPreviewSource(entry);
     }
 
     if (changed) {
@@ -780,9 +785,10 @@ extension PlayerControllerEngine on PlayerController {
   ///
   /// The engine value is the only authority on where playback is; the smoother
   /// derives the value the user sees from it.
-  void _publishPosition(Duration position) {
+  void _publishPosition(Duration position, {bool immediate = true}) {
     final duration = _playbackState.duration;
     _positionSmoother.update(
+      immediate: immediate,
       reported: position,
       duration: duration,
       rate: _confirmedRate,
@@ -858,7 +864,7 @@ extension PlayerControllerEngine on PlayerController {
         -1;
     if (recentIndex >= 0 && recentIndex < _recent.length) {
       _recent[recentIndex] = _recent[recentIndex].copyWith(title: rawTitle);
-      _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+      _unmodifiableRecent = null;
     }
     if (_currentQueueId == entry.id) {
       _metadata = _metadata.copyWith(title: rawTitle);
@@ -874,14 +880,11 @@ extension PlayerControllerEngine on PlayerController {
     required Duration duration,
   }) {
     if (index < 0 || index >= _queue.length) return;
-    final updated = _queue[index].copyWith(
-      position: position,
-      duration: duration,
-    );
-    if (updated.position == _queue[index].position &&
-        updated.duration == _queue[index].duration) {
+    final previous = _queue[index];
+    if (previous.position == position && previous.duration == duration) {
       return;
     }
+    final updated = previous.copyWith(position: position, duration: duration);
     _queue[index] = updated;
     final recentIndex =
         _recentIndexById[updated.id] ??
@@ -892,7 +895,7 @@ extension PlayerControllerEngine on PlayerController {
         position: updated.position,
         duration: updated.duration,
       );
-      _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+      _unmodifiableRecent = null;
     }
     _updateQueueSnapshotProgress(index, updated);
   }

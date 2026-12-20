@@ -10,9 +10,8 @@ import 'package:flutter/foundation.dart';
 /// shown to the user advances on a display cadence and is re-anchored on every
 /// engine report.
 ///
-/// The engine value stays the source of truth. Interpolation is bounded: it
-/// never trails the newest report, never leads it by more than one engine
-/// report interval plus slack, and never exceeds the duration. It also stops as
+/// Each display tick starts from the newest report. Interpolation is bounded
+/// by the duration and the maximum lead over that report. It stops as
 /// soon as playback is not advancing, so pausing, buffering, or a report that
 /// never arrives cannot drift the readout.
 class PlaybackPositionSmoother {
@@ -97,18 +96,26 @@ class PlaybackPositionSmoother {
     required Duration duration,
     required double rate,
     required bool advancing,
+    bool immediate = false,
   }) {
     if (_disposed) return;
+    final publishNow =
+        immediate ||
+        !advancing ||
+        !_advancing ||
+        duration != _duration ||
+        rate != _rate ||
+        reported < _reported ||
+        reported - _reported > const Duration(seconds: 1);
     _reported = reported;
     _duration = duration;
     // A non-positive rate does not advance the position.
     _rate = rate > 0 ? rate : 0;
     _advancing = advancing;
-    // reset() leaves the stopwatch stopped, so it has to be started again.
-    _clock.reset();
     if (!_suspended) {
-      _clock.start();
-      _publish(reported);
+      _clock.reset();
+      if (advancing) _clock.start();
+      if (publishNow) _publish(reported);
     }
     _syncTimer();
   }
@@ -117,6 +124,7 @@ class PlaybackPositionSmoother {
     if (!_suspended && _advancing && !_disposed) {
       _timer ??= Timer.periodic(_interval, _onTick);
     } else {
+      _clock.stop();
       _timer?.cancel();
       _timer = null;
     }
@@ -124,7 +132,14 @@ class PlaybackPositionSmoother {
 
   void _onTick(Timer timer) {
     if (_disposed || _suspended || !_advancing) return;
-    _publish(_interpolated());
+    final value = _interpolated();
+    if (value == position.value && _clock.elapsed >= _interval) {
+      // Reports stalled and interpolation has reached its ceiling.
+      _timer?.cancel();
+      _timer = null;
+      _clock.stop();
+    }
+    _publish(value);
   }
 
   Duration _interpolated() {

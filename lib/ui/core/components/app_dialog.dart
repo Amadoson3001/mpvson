@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_motion.dart';
 import '../app_theme.dart';
+import 'smooth_scroll_controller.dart';
 
 /// Standard modal dialog shell providing consistent background, border radius,
 /// elevation, shadow, and token-based padding across mpvson.
@@ -220,9 +221,13 @@ class AppDialog extends StatelessWidget {
           if (content != null)
             Flexible(
               child: scrollable
-                  ? SingleChildScrollView(
-                      padding: effectiveContentPadding,
-                      child: content!,
+                  ? SmoothScrollBuilder(
+                      debugLabel: 'AppDialog',
+                      builder: (context, controller) => SingleChildScrollView(
+                        controller: controller,
+                        padding: effectiveContentPadding,
+                        child: content!,
+                      ),
                     )
                   : Padding(padding: effectiveContentPadding, child: content!),
             ),

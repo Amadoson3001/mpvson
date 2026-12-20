@@ -44,16 +44,17 @@ class ANGLESurfaceManager {
     int32_t width = 1;
     int32_t height = 1;
     uint64_t generation = 0;
+    // Offscreen DXGI texture that mpv/ANGLE renders into via its EGL pbuffer,
+    // kept separate from the compositor-facing texture so Flutter never
+    // samples mid-frame clears or partial shader passes.
     Microsoft::WRL::ComPtr<ID3D11Texture2D> internal_texture;
-    static constexpr int kMaxPublicSlots = 3;
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> public_textures[kMaxPublicSlots];
-    Microsoft::WRL::ComPtr<ID3D11Query> copy_queries[kMaxPublicSlots];
-    bool query_issued[kMaxPublicSlots] = {false, false, false};
     HANDLE internal_handle = nullptr;
-    HANDLE public_handles[kMaxPublicSlots] = {nullptr, nullptr, nullptr};
-    int slot_count = 1;
-    int next_slot = 0;
-    int published_slot = -1;
+    // Single stable DXGI shared texture per resize updated atomically via
+    // CopyResource after each completed frame. Keeping the shared HANDLE
+    // stable across frames lets Flutter's Windows embedder reuse its cached
+    // D3D11 import without leaking WDDM dedicated memory.
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> public_texture;
+    HANDLE public_handle = nullptr;
   };
 
   struct PublishedSurface {
@@ -128,15 +129,18 @@ class ANGLESurfaceManager {
 
   bool CreateEGLDisplay();
 
-  bool CreateAndBindEGLSurface(HANDLE internal_handle,
-                               int32_t width,
-                               int32_t height,
-                               EGLSurface* out_surface,
-                               GLuint* out_tex_id);
+  bool EnsureEGLContext();
 
-  void DestroyEGLSurface(EGLSurface* surface, GLuint* tex_id);
+  bool CreateEGLSurface(HANDLE shared_handle,
+                        int32_t width,
+                        int32_t height,
+                        EGLSurface* out_surface);
 
-  void Publish(const std::shared_ptr<SurfaceBacking>& backing, int slot);
+  void DestroyEGLSurface(EGLSurface* surface);
+
+  bool MakeCurrentSurface(EGLSurface surface);
+
+  void Publish(const std::shared_ptr<SurfaceBacking>& backing);
 
   int32_t width_ = 1;
   int32_t height_ = 1;
@@ -165,7 +169,6 @@ class ANGLESurfaceManager {
   EGLDisplay display_ = EGL_NO_DISPLAY;
   EGLContext context_ = nullptr;
   EGLConfig config_ = nullptr;
-  GLuint tex_id_ = 0;
 
   static constexpr EGLint kEGLConfigurationAttributes[] = {
       EGL_RED_SIZE,   8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE,    8,

@@ -18,6 +18,7 @@ import '../../core/app_theme.dart';
 import '../../core/components/animated_grid_reflow.dart';
 import '../../core/components/page_header.dart';
 import '../../core/components/player_icon_button.dart';
+import '../../core/components/smooth_scroll_controller.dart';
 import '../../core/toast/app_toast.dart';
 import '../../player/player_controller.dart';
 import '../widgets/library_artwork.dart';
@@ -58,6 +59,9 @@ class HomeView extends StatefulWidget {
 }
 
 class _HomeViewState extends State<HomeView> {
+  final SmoothScrollController _scrollController = SmoothScrollController(
+    debugLabel: 'HomeView',
+  );
   TextEditingController? _ownedSearchController;
   FocusNode? _ownedSearchFocus;
   TextEditingController? _attachedController;
@@ -114,6 +118,7 @@ class _HomeViewState extends State<HomeView> {
     _attachedController?.removeListener(_onSearchControllerChanged);
     _ownedSearchController?.dispose();
     _ownedSearchFocus?.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -195,23 +200,34 @@ class _HomeViewState extends State<HomeView> {
               .toList(growable: false)
         : widget.recent;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.background,
-        gradient: RadialGradient(
-          center: const Alignment(0, -0.35),
-          radius: 1.15,
-          colors: [
-            primary.withValues(alpha: 0.06),
-            palette.raisedSurface.withValues(alpha: 0.12),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.45, 1.0],
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.background,
+                gradient: RadialGradient(
+                  center: const Alignment(0, -0.35),
+                  radius: 1.15,
+                  colors: [
+                    primary.withValues(alpha: 0.06),
+                    palette.raisedSurface.withValues(alpha: 0.12),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.45, 1.0],
+                ),
+                border: widget.isDragging
+                    ? Border.all(color: primary, width: 2)
+                    : null,
+              ),
+            ),
+          ),
         ),
-        border: widget.isDragging ? Border.all(color: primary, width: 2) : null,
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
+        RepaintBoundary(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
           const gap = 18.0;
           final compact = constraints.maxWidth < AppLayout.compactBreakpoint;
           final inlineSearch = constraints.maxWidth >= 860 && !compact;
@@ -328,6 +344,8 @@ class _HomeViewState extends State<HomeView> {
           );
 
           return CustomScrollView(
+            controller: _scrollController,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(560),
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
@@ -529,6 +547,8 @@ class _HomeViewState extends State<HomeView> {
           );
         },
       ),
+        ),
+      ],
     );
   }
 }
@@ -910,6 +930,8 @@ class _RecentTileState extends State<_RecentTile> {
               _showContextMenu(context, details.globalPosition),
           onHover: _setHover,
           onFocusChange: _setFocus,
+          hoverColor: Colors.transparent,
+          highlightColor: Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadii.artwork),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -928,28 +950,46 @@ class _RecentTileState extends State<_RecentTile> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        FutureBuilder<MediaThumbnail?>(
-                          future: _thumbnail,
-                          builder: (context, snapshot) {
-                            final bytes =
-                                snapshot.data?.bytes ?? _provisional?.bytes;
-                            Widget fallback() => LibraryArtwork(
-                              mediaPath: entry.path,
-                              repository: widget.repository,
-                              icon: icon,
-                              iconSize: 32,
-                            );
-                            return bytes == null
-                                ? fallback()
-                                : Image.memory(
-                                    bytes,
-                                    fit: BoxFit.cover,
-                                    filterQuality: FilterQuality.low,
-                                    cacheWidth: 480,
-                                    gaplessPlayback: true,
-                                    errorBuilder: (_, _, _) => fallback(),
-                                  );
-                          },
+                        RepaintBoundary(
+                          child: FutureBuilder<MediaThumbnail?>(
+                            future: _thumbnail,
+                            builder: (context, snapshot) {
+                              final bytes =
+                                  snapshot.data?.bytes ?? _provisional?.bytes;
+                              Widget placeholder() => ColoredBox(
+                                color: context.palette.raisedSurface,
+                                child: Center(
+                                  child: Icon(
+                                    icon,
+                                    size: 32,
+                                    color: context.palette.mutedText,
+                                  ),
+                                ),
+                              );
+                              Widget fallback() => LibraryArtwork(
+                                mediaPath: entry.path,
+                                repository: widget.repository,
+                                icon: icon,
+                                iconSize: 32,
+                              );
+                              if (bytes != null) {
+                                return Image.memory(
+                                  bytes,
+                                  fit: BoxFit.cover,
+                                  filterQuality: FilterQuality.low,
+                                  cacheWidth: 320,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, _, _) => fallback(),
+                                );
+                              }
+                              if (snapshot.connectionState !=
+                                      ConnectionState.done &&
+                                  kind != MediaKind.audio) {
+                                return placeholder();
+                              }
+                              return fallback();
+                            },
+                          ),
                         ),
                         if (isNetwork && !widget.isSelected)
                           Positioned(

@@ -57,7 +57,7 @@ extension PlayerControllerSession on PlayerController {
           _recent
             ..clear()
             ..addAll(_canonicalizeRecent(scrubbed.recent));
-          _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+          _unmodifiableRecent = null;
           _rebuildRecentEntryIndices();
         }
         if (_repeatPreferenceRevision == repeatRevisionAtStart) {
@@ -260,6 +260,7 @@ extension PlayerControllerSession on PlayerController {
             ? checkpoint.duration
             : _recent[recentIndex].duration,
       );
+      _unmodifiableRecent = null;
       applied = true;
     }
     if (!applied) return;
@@ -282,7 +283,7 @@ extension PlayerControllerSession on PlayerController {
     if (entryId == null) return false;
     if (MediaEntry.isNetworkUrl(entryId)) return true;
     if (session == null) return true;
-    for (final entry in <MediaEntry>[...session.queue, ...session.recent]) {
+    for (final entry in session.queue.followedBy(session.recent)) {
       if (entry.id == entryId) return MediaEntry.isNetworkUrl(entry.path);
     }
     return true;
@@ -294,7 +295,7 @@ extension PlayerControllerSession on PlayerController {
     final active = current;
     final session = PlaybackSession(
       queue: List<MediaEntry>.unmodifiable(_queue),
-      recent: _unmodifiableRecent,
+      recent: recent,
       currentId: active?.id,
       volume: volume,
       rate: rate,
@@ -341,7 +342,7 @@ extension PlayerControllerSession on PlayerController {
     if (!value) {
       try {
         _recent.removeWhere((entry) => MediaEntry.isNetworkUrl(entry.path));
-        _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+        _unmodifiableRecent = null;
         _rebuildRecentEntryIndices();
         _progressTimer?.cancel();
         _progressTimer = null;

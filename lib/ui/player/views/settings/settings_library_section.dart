@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/components/app_dialog.dart';
 import '../../../core/components/empty_state.dart';
+import '../../../core/components/smooth_scroll_controller.dart';
 import '../../../core/toast/app_toast.dart';
 import '../../../../data/repositories/media_library_repository.dart';
 import '../../../../domain/models/library_models.dart';
@@ -172,15 +173,18 @@ class _MediaLibrarySettingsSectionState
                         message:
                             'Add folders containing videos or music to build your local catalog.',
                       )
-                    : ListView.separated(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 40,
-                          vertical: 8,
-                        ),
-                        itemCount: folders.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
+                    : SmoothScrollBuilder(
+                        debugLabel: 'LibraryFolders',
+                        builder: (context, controller) => ListView.separated(
+                          controller: controller,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 40,
+                            vertical: 8,
+                          ),
+                          itemCount: folders.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
                           final folder = folders[index];
                           return Material(
                             color: theme.colorScheme.surfaceContainer,
@@ -270,6 +274,7 @@ class _MediaLibrarySettingsSectionState
                           );
                         },
                       ),
+                    ),
               ),
             ],
           ),

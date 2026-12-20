@@ -17,6 +17,14 @@ constexpr wchar_t kMutexName[] = L"Local\\Mpvson_SingleInstance_Mutex";
 constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\Mpvson_SingleInstance_Pipe";
 constexpr wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 constexpr wchar_t kWindowTitle[] = L"Mpvson";
+
+bool IsIsolatedInstanceEnvEnabled() {
+  wchar_t buf[16]{};
+  const DWORD len =
+      ::GetEnvironmentVariableW(L"MPVSON_ISOLATED_INSTANCE", buf, 16);
+  if (len == 0 || len >= 16) return false;
+  return wcscmp(buf, L"1") == 0 || _wcsicmp(buf, L"true") == 0;
+}
 }  // namespace
 
 SingleInstance::SingleInstance() = default;
@@ -153,6 +161,10 @@ void SingleInstance::ForwardToPrimary(const std::vector<std::wstring>& raw_args)
 }
 
 SingleInstance::Ownership SingleInstance::AcquireOwnershipOrForward() {
+  if (IsIsolatedInstanceEnvEnabled()) {
+    return Ownership::kPrimary;
+  }
+
   std::vector<std::wstring> raw_args = GetRawCommandLineArgs();
 
   // Handover for engine recovery or post-update relaunch:
@@ -216,7 +228,9 @@ void SingleInstance::Initialize(HWND window_handle,
     result->NotImplemented();
   });
 
-  StartServer();
+  if (!IsIsolatedInstanceEnvEnabled()) {
+    StartServer();
+  }
   FlushPendingActivations();
 }
 

@@ -68,6 +68,9 @@ bool FlutterWindow::OnCreate() {
       const std::wstring luid_env = std::to_wstring(luid_value);
       ::SetEnvironmentVariableW(L"MPVSON_FLUTTER_ADAPTER_LUID",
                                 luid_env.c_str());
+      const std::wstring vendor_env = std::to_wstring(desc.VendorId);
+      ::SetEnvironmentVariableW(L"MPVSON_FLUTTER_ADAPTER_VENDOR_ID",
+                                vendor_env.c_str());
     }
   }
 

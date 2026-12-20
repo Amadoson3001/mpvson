@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "flutter_window.h"
+#include "gpu_info.h"
 #include "single_instance.h"
 #include "utils.h"
 
@@ -138,10 +139,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Impeller's Windows compositor stutters DXGI shared-handle video textures
   // even on discrete GPUs. Skia/ANGLE keeps the media_kit present path.
   project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
-  // Prefer the discrete GPU so Flutter's compositor and the video renderer
-  // stay on the same adapter on hybrid laptops.
-  project.set_gpu_preference(
-      flutter::GpuPreference::HighPerformancePreference);
+  project.set_gpu_preference(GpuInfo::LaunchPreference());
 
   FlutterWindow window(project, std::move(single_instance));
   Win32Window::Point origin(10, 10);

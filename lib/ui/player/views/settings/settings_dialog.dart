@@ -10,6 +10,7 @@ import '../../../../data/services/update_service.dart';
 import '../../../core/app_motion.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/components/app_dialog.dart';
+import '../../../core/components/smooth_scroll_controller.dart';
 import '../../player_controller.dart';
 import 'settings_animation_section.dart';
 import 'settings_appearance_section.dart';
@@ -338,43 +339,50 @@ class SettingsNavigation extends StatelessWidget {
       }
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-      child: SizedBox(
-        height: y,
-        child: Stack(
-          children: [
-            if (indicatorTop != null)
-              AnimatedPositioned(
-                duration: AppMotion.duration(context, AppMotion.spatialDefault),
-                curve: AppMotion.spatialProgressCurve,
-                top: indicatorTop,
-                left: 0,
-                right: 0,
-                height: _navItemHeight,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: palette.accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(AppRadii.artwork),
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        width: 3,
-                        height: 18,
-                        margin: const EdgeInsets.only(left: 1),
-                        decoration: BoxDecoration(
-                          color: palette.accent,
-                          borderRadius: BorderRadius.circular(2),
+    return SmoothScrollBuilder(
+      debugLabel: 'SettingsNavigation',
+      builder: (context, controller) => SingleChildScrollView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+        child: SizedBox(
+          height: y,
+          child: Stack(
+            children: [
+              if (indicatorTop != null)
+                AnimatedPositioned(
+                  duration: AppMotion.duration(
+                    context,
+                    AppMotion.spatialDefault,
+                  ),
+                  curve: AppMotion.spatialProgressCurve,
+                  top: indicatorTop,
+                  left: 0,
+                  right: 0,
+                  height: _navItemHeight,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(AppRadii.artwork),
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          width: 3,
+                          height: 18,
+                          margin: const EdgeInsets.only(left: 1),
+                          decoration: BoxDecoration(
+                            color: palette.accent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ...children,
-          ],
+              ...children,
+            ],
+          ),
         ),
       ),
     );

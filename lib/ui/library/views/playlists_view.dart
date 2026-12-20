@@ -21,6 +21,7 @@ import '../../core/components/hover_builder.dart';
 import '../../core/components/media_tile.dart';
 import '../../core/components/media_row.dart';
 import '../../core/components/page_header.dart';
+import '../../core/components/smooth_scroll_controller.dart';
 import '../widgets/library_artwork.dart';
 import '../../core/components/empty_state.dart';
 import '../widgets/media_context_menu.dart';
@@ -58,6 +59,12 @@ class _PlaylistsViewState extends State<PlaylistsView> {
   List<PlaylistRecord>? _playlists;
   List<PlaylistEntryRecord>? _entries;
   final ValueNotifier<String?> _selectedEntryId = ValueNotifier<String?>(null);
+  final SmoothScrollController _gridScrollController = SmoothScrollController(
+    debugLabel: 'PlaylistsGrid',
+  );
+  final SmoothScrollController _detailScrollController = SmoothScrollController(
+    debugLabel: 'PlaylistsDetail',
+  );
   String? _currentPlayingPath;
   Object? _error;
   late final LibraryReloadCoordinator _reloadCoordinator;
@@ -149,6 +156,8 @@ class _PlaylistsViewState extends State<PlaylistsView> {
   void dispose() {
     _probeGeneration++;
     _selectedEntryId.dispose();
+    _gridScrollController.dispose();
+    _detailScrollController.dispose();
     _reloadCoordinator.dispose();
     widget.repository.removeListener(_onRepositoryChanged);
     widget.controller.structureListenable.removeListener(_onPlaybackChanged);
@@ -650,6 +659,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                     // Playlists Grid
                     Expanded(
                       child: StableGridReflowBox(
+                        scrollController: _gridScrollController,
                         metricsBuilder: (width, columnBasisWidth) {
                           final g = PageHeader.gutterFor(width);
                           final avail = (width - 2 * g).clamp(
@@ -675,6 +685,10 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                         },
                         builder: (context, metrics, isReflowing) =>
                             GridView.builder(
+                              controller: _gridScrollController,
+                              scrollCacheExtent: const ScrollCacheExtent.pixels(
+                                560,
+                              ),
                               clipBehavior: isReflowing
                                   ? Clip.none
                                   : Clip.hardEdge,
@@ -869,6 +883,8 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                     // Unified scroll area: Hero + Column Header + Track List
                     Expanded(
                       child: CustomScrollView(
+                        controller: _detailScrollController,
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(500),
                         slivers: [
                           SliverPadding(
                             padding: EdgeInsets.fromLTRB(

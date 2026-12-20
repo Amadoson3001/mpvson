@@ -366,7 +366,7 @@ class PlayerController extends ChangeNotifier {
 
   final PlaybackPositionSmoother _positionSmoother = PlaybackPositionSmoother();
 
-  List<MediaEntry> _unmodifiableRecent = const <MediaEntry>[];
+  List<MediaEntry>? _unmodifiableRecent;
 
   static double _normalizeVolume(double value) =>
       value.isNaN ? 0 : value.clamp(0.0, 100.0).toDouble();

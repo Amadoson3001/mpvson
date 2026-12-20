@@ -16,6 +16,7 @@ import '../../core/components/media_accent_scope.dart';
 import '../../core/components/empty_state.dart';
 import '../../core/components/hover_builder.dart';
 import '../../core/components/playback_pulse.dart';
+import '../../core/components/smooth_scroll_controller.dart';
 import '../../core/toast/app_toast.dart';
 import '../library_browse_constants.dart';
 import '../library_reload_coordinator.dart';
@@ -67,7 +68,14 @@ class _MusicViewState extends State<MusicView> {
   String? _selectedAlbum;
   String? _selectedAlbumArtist;
   String? _selectedArtist;
-  final ScrollController _scrollController = ScrollController();
+  final SmoothScrollController _scrollController = SmoothScrollController(
+    debugLabel: 'MusicViewSongs',
+  );
+  final SmoothScrollController _albumsScrollController = SmoothScrollController(
+    debugLabel: 'MusicViewAlbums',
+  );
+  final SmoothScrollController _artistsScrollController =
+      SmoothScrollController(debugLabel: 'MusicViewArtists');
   late final MediaPager _pager;
   List<MediaCollectionSummary>? _albumSummaries;
   List<MediaCollectionSummary>? _artistSummaries;
@@ -167,6 +175,8 @@ class _MusicViewState extends State<MusicView> {
     _selectedSongPath.dispose();
     _scrollController.removeListener(_onBrowseScroll);
     _scrollController.dispose();
+    _albumsScrollController.dispose();
+    _artistsScrollController.dispose();
     _reloadCoordinator.dispose();
     widget.repository.removeListener(_onRepoChanged);
     _playbackListenable.removeListener(_onPlaybackChanged);
@@ -800,6 +810,7 @@ class _MusicViewState extends State<MusicView> {
 
     return CustomScrollView(
       controller: _scrollController,
+      scrollCacheExtent: const ScrollCacheExtent.pixels(500),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
@@ -1132,6 +1143,7 @@ class _MusicViewState extends State<MusicView> {
     return NotificationListener<ScrollNotification>(
       onNotification: _onGridScroll,
       child: StableGridReflowBox(
+        scrollController: _albumsScrollController,
         metricsBuilder: (width, columnBasisWidth) {
           final availableWidth = (width - 2 * AppSpace.lg).clamp(
             0.0,
@@ -1153,6 +1165,8 @@ class _MusicViewState extends State<MusicView> {
           );
         },
         builder: (context, metrics, isReflowing) => GridView.builder(
+          controller: _albumsScrollController,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(560),
           clipBehavior: isReflowing ? Clip.none : Clip.hardEdge,
           addAutomaticKeepAlives: false,
           addRepaintBoundaries: true,
@@ -1394,6 +1408,7 @@ class _MusicViewState extends State<MusicView> {
     return NotificationListener<ScrollNotification>(
       onNotification: _onGridScroll,
       child: StableGridReflowBox(
+        scrollController: _artistsScrollController,
         metricsBuilder: (width, columnBasisWidth) {
           final availableWidth = (width - 2 * AppSpace.lg).clamp(
             0.0,
@@ -1415,6 +1430,8 @@ class _MusicViewState extends State<MusicView> {
           );
         },
         builder: (context, metrics, isReflowing) => GridView.builder(
+          controller: _artistsScrollController,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(560),
           clipBehavior: isReflowing ? Clip.none : Clip.hardEdge,
           addAutomaticKeepAlives: false,
           addRepaintBoundaries: true,

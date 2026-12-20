@@ -16,9 +16,6 @@
 
 #define SW_RENDERING_MAX_WIDTH 1920
 #define SW_RENDERING_MAX_HEIGHT 1080
-#define SW_RENDERING_PIXEL_BUFFER_SIZE \
-  (static_cast<size_t>(SW_RENDERING_MAX_WIDTH) * \
-   static_cast<size_t>(SW_RENDERING_MAX_HEIGHT) * 4u)
 
 static int64_t NowMicros() {
   return std::chrono::duration_cast<std::chrono::microseconds>(
@@ -169,11 +166,7 @@ VideoOutput::VideoOutput(int64_t handle,
       std::cout << "media_kit: VideoOutput: Using S/W rendering." << std::endl;
       sw_pool_ = std::make_shared<SwPool>();
       sw_pool_->owner = this;
-      for (auto& slot : sw_pool_->slots) {
-        slot.bytes.resize(SW_RENDERING_PIXEL_BUFFER_SIZE, 0);
-        slot.width = width_.value_or(1);
-        slot.height = height_.value_or(1);
-      }
+      // Render allocates a slot only when it has an actual frame to write.
       mpv_render_param params[] = {
           {MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_API_TYPE_SW},
           {MPV_RENDER_PARAM_INVALID, nullptr},
@@ -289,7 +282,7 @@ void VideoOutput::SetVisibility(
       if (done) done(false, "VideoOutput disposed");
       return;
     }
-    if (visible) {
+    if (visible && width_ && height_) {
       const auto outcome = CheckAndResize();
       if (outcome == ResizeOutcome::kUnchanged) {
         Render();
@@ -319,6 +312,14 @@ void VideoOutput::TrimMemory() {
     }
     if (surface_manager_ != nullptr) {
       surface_manager_->Trim();
+    }
+    if (sw_pool_) {
+      std::lock_guard<std::mutex> lock(sw_pool_->mutex);
+      for (auto& slot : sw_pool_->slots) {
+        if (!slot.is_published && slot.in_flight_count == 0) {
+          std::vector<uint8_t>().swap(slot.bytes);
+        }
+      }
     }
   });
 }
@@ -371,7 +372,10 @@ void VideoOutput::NotifyRender() {
     if (destroyed_) {
       return;
     }
-    if (!visible_.load()) {
+    // No frame can be displayed on the registration placeholder. Service
+    // libmpv's callback promptly and let SetSize redraw its retained frame
+    // at the real dimensions while the cold-start playback clock is paused.
+    if (!visible_.load() || !width_ || !height_) {
       if (render_context_ != nullptr) {
         if (surface_manager_ != nullptr) {
           surface_manager_->Draw(
@@ -405,7 +409,7 @@ void VideoOutput::NotifyRender() {
     }
     const auto outcome = CheckAndResize();
     if (outcome == ResizeOutcome::kUnchanged) {
-      Render();
+      Render(true);
     } else if (outcome == ResizeOutcome::kApplied) {
       if (sw_initialized_) {
         Render();
@@ -416,12 +420,18 @@ void VideoOutput::NotifyRender() {
   });
 }
 
-bool VideoOutput::PresentHardwareFrame() {
+bool VideoOutput::PresentHardwareFrame(bool from_update) {
   if (surface_manager_ == nullptr || render_context_ == nullptr) {
     return false;
   }
   int render_rc = -1;
   const bool drawn = surface_manager_->Draw([&]() {
+    // Query with the GL context current. An update callback can be stale
+    // after another render. Forced redraws (resize/restore) must still run.
+    if (from_update &&
+        !(mpv_render_context_update(render_context_) & MPV_RENDER_UPDATE_FRAME)) {
+      return false;
+    }
     mpv_opengl_fbo fbo{
         0,
         surface_manager_->width(),
@@ -455,12 +465,12 @@ bool VideoOutput::PresentHardwareFrame() {
   return false;
 }
 
-bool VideoOutput::Render() {
+bool VideoOutput::Render(bool from_update) {
   if (texture_id_ <= 0) return false;
   bool frame_ready = false;
   bool render_ok = false;
   if (surface_manager_ != nullptr) {
-    frame_ready = PresentHardwareFrame();
+    frame_ready = PresentHardwareFrame(from_update);
     render_ok = frame_ready;
   } else if (sw_initialized_ && sw_pool_) {
     int write_slot = -1;
@@ -489,8 +499,10 @@ bool VideoOutput::Render() {
     const size_t required_bytes =
         static_cast<size_t>(w) * static_cast<size_t>(h) * 4u;
     auto& slot = sw_pool_->slots[write_slot];
-    if (slot.bytes.size() < required_bytes) {
-      slot.bytes.resize(required_bytes);
+    if (slot.bytes.size() < required_bytes ||
+        slot.bytes.capacity() > 2 * required_bytes) {
+      // The selected slot is neither published nor leased by Flutter.
+      std::vector<uint8_t>(required_bytes).swap(slot.bytes);
     }
 
     int32_t size[2] = {static_cast<int32_t>(w), static_cast<int32_t>(h)};
@@ -538,7 +550,9 @@ bool VideoOutput::Render() {
 void VideoOutput::SetTextureUpdateCallback(
     std::function<void(int64_t, int64_t, int64_t)> callback) {
   texture_update_callback_ = callback;
-  texture_update_callback_(texture_id_, GetVideoWidth(), GetVideoHeight());
+  int64_t width = 0, height = 0;
+  GetVideoSize(&width, &height);
+  texture_update_callback_(texture_id_, width, height);
 }
 
 void VideoOutput::SetSize(
@@ -550,28 +564,15 @@ void VideoOutput::SetSize(
       if (done) done(false, "VideoOutput disposed");
       return;
     }
-    if (width.has_value()) {
-      if (surface_manager_ != nullptr) {
-        width_ = width.value();
-      } else if (sw_initialized_) {
-        width_ = std::clamp(width.value(), static_cast<int64_t>(0),
-                            static_cast<int64_t>(SW_RENDERING_MAX_WIDTH));
-      }
-    } else {
-      width_ = std::nullopt;
-    }
-    if (height.has_value()) {
-      if (surface_manager_ != nullptr) {
-        height_ = height.value();
-      } else if (sw_initialized_) {
-        height_ = std::clamp(height.value(), static_cast<int64_t>(0),
-                             static_cast<int64_t>(SW_RENDERING_MAX_HEIGHT));
-      }
-    } else {
-      height_ = std::nullopt;
-    }
+    // Fit both edges together in GetVideoSize to preserve the aspect ratio.
+    width_ = width;
+    height_ = height;
     last_failed_resize_width_ = 0;
     last_failed_resize_height_ = 0;
+    if (!width_ || !height_) {
+      if (done) done(true, {});
+      return;
+    }
     if (!visible_.load()) {
       if (done) done(true, "deferred_hidden");
       return;
@@ -727,12 +728,7 @@ bool VideoOutput::Resize(int64_t required_width, int64_t required_height) {
     sw_target_height_ =
         std::clamp<int64_t>(required_height, 1, SW_RENDERING_MAX_HEIGHT);
     auto pixel_buffer_texture = std::make_unique<FlutterDesktopPixelBuffer>();
-    {
-      std::lock_guard<std::mutex> sw_lock(sw_pool_->mutex);
-      pixel_buffer_texture->buffer = sw_pool_->slots[0].bytes.data();
-      pixel_buffer_texture->width = static_cast<size_t>(sw_target_width_);
-      pixel_buffer_texture->height = static_cast<size_t>(sw_target_height_);
-    }
+    // The acquire callback fills the descriptor from the published slot.
     pixel_buffer_texture->release_context = nullptr;
     pixel_buffer_texture->release_callback = [](void* context) {
       auto* lease = static_cast<SwLease*>(context);
@@ -818,59 +814,11 @@ void VideoOutput::GetVideoSize(int64_t* width, int64_t* height) {
     return;
   }
 
-  int64_t dw = 0, dh = 0, rotate = 0;
-  mpv_node params{};
-  const int status =
-      mpv_get_property(handle_, "video-out-params", MPV_FORMAT_NODE, &params);
-  if (status >= 0 && params.format == MPV_FORMAT_NODE_MAP) {
-    for (int32_t i = 0; i < params.u.list->num; i++) {
-      char* key = params.u.list->keys[i];
-      auto value = params.u.list->values[i];
-      if (value.format == MPV_FORMAT_INT64) {
-        if (strcmp(key, "dw") == 0) {
-          dw = value.u.int64;
-        }
-        if (strcmp(key, "dh") == 0) {
-          dh = value.u.int64;
-        }
-        if (strcmp(key, "rotate") == 0) {
-          rotate = value.u.int64;
-        }
-      }
-    }
-    mpv_free_node_contents(&params);
-  }
-  if (dw > 0 && dh > 0) {
-    const int64_t w = (rotate == 0 || rotate == 180) ? dw : dh;
-    const int64_t h = (rotate == 0 || rotate == 180) ? dh : dw;
-    cached_video_width_ = w;
-    cached_video_height_ = h;
-    *width = w;
-    *height = h;
-  } else if (cached_video_width_ > 0 && cached_video_height_ > 0) {
-    *width = cached_video_width_;
-    *height = cached_video_height_;
-  } else {
-    *width = 0;
-    *height = 0;
-  }
-  if (sw_initialized_ && *width > 0 && *height > 0) {
-    const auto fitted = FitSoftwareDimensions(*width, *height);
-    *width = fitted.first;
-    *height = fitted.second;
-  }
-}
-
-int64_t VideoOutput::GetVideoWidth() {
-  int64_t width = 0, height = 0;
-  GetVideoSize(&width, &height);
-  return width;
-}
-
-int64_t VideoOutput::GetVideoHeight() {
-  int64_t width = 0, height = 0;
-  GetVideoSize(&width, &height);
-  return height;
+  // VideoSizeCoordinator sends rotation-corrected dimensions via SetSize.
+  // Never query the mpv core from the render worker: the core may itself
+  // be waiting for this worker to acknowledge the first decoded frame.
+  *width = 0;
+  *height = 0;
 }
 
 flutter::EncodableMap VideoOutput::GetStats() const {

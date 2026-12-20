@@ -8,6 +8,7 @@ import '../../../../data/repositories/app_preferences_repository.dart';
 import '../../../../domain/models/playback_settings.dart';
 import '../../../core/app_motion.dart';
 import '../../../core/app_theme.dart';
+import '../../../core/components/smooth_scroll_controller.dart';
 import '../../player_controller.dart';
 import 'floating_video_settings_display.dart';
 import 'floating_video_settings_tabs.dart';
@@ -346,32 +347,36 @@ class _FloatingVideoSettingsState extends State<FloatingVideoSettings>
   Widget _buildTabContent(ThemeData theme, Color accent) {
     return AppSectionReveal(
       key: ValueKey<VideoSettingsTab>(_currentTab),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: switch (_currentTab) {
-          VideoSettingsTab.audioSubs => FloatingAudioSubsTab(
-            controller: widget.controller,
-            draft: _draft,
-            pickSubtitle: widget.pickSubtitle,
-            onChangeDraft: _changeDraft,
-            onCommit: _commit,
-          ),
-          VideoSettingsTab.picture => FloatingPictureTab(
-            draft: _draft,
-            onChangeDraft: _changeDraft,
-            onCommit: _commit,
-          ),
-          VideoSettingsTab.playback => FloatingPlaybackTab(
-            controller: widget.controller,
-            draft: _draft,
-            accent: accent,
-            onCommit: _commit,
-          ),
-          VideoSettingsTab.display => FloatingDisplayTab(
-            controller: widget.controller,
-            appPreferences: widget.appPreferences,
-          ),
-        },
+      child: SmoothScrollBuilder(
+        debugLabel: 'FloatingVideoSettings',
+        builder: (context, controller) => SingleChildScrollView(
+          controller: controller,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: switch (_currentTab) {
+            VideoSettingsTab.audioSubs => FloatingAudioSubsTab(
+              controller: widget.controller,
+              draft: _draft,
+              pickSubtitle: widget.pickSubtitle,
+              onChangeDraft: _changeDraft,
+              onCommit: _commit,
+            ),
+            VideoSettingsTab.picture => FloatingPictureTab(
+              draft: _draft,
+              onChangeDraft: _changeDraft,
+              onCommit: _commit,
+            ),
+            VideoSettingsTab.playback => FloatingPlaybackTab(
+              controller: widget.controller,
+              draft: _draft,
+              accent: accent,
+              onCommit: _commit,
+            ),
+            VideoSettingsTab.display => FloatingDisplayTab(
+              controller: widget.controller,
+              appPreferences: widget.appPreferences,
+            ),
+          },
+        ),
       ),
     );
   }

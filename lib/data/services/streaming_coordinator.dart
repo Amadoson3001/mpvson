@@ -184,6 +184,18 @@ class StreamingCoordinator {
     if (position >= Duration.zero) _lastKnownPosition = position;
   }
 
+  /// Preserve the adaptation clock without rebuilding unchanged demuxer
+  /// statistics on every position report.
+  void onPlaybackPosition(Duration position) {
+    updatePosition(position);
+    if ((_healthyBufferStart != null || _needsDownshift) &&
+        _currentState.isAutoQuality &&
+        _currentState.stage != StreamStage.idle &&
+        _currentState.stage != StreamStage.failed) {
+      _evaluateAutoQuality(DateTime.now());
+    }
+  }
+
   /// Refreshes signed stream tokens via yt-dlp if active page has expiring tokens.
   Future<ResolvedStream?> refreshExpiringStream() async {
     final page = _activeResolvedPage;
@@ -648,7 +660,15 @@ class StreamingCoordinator {
         lowSpec: isLowSpec,
       );
       if (!isNetwork) {
-        // Local playback: cache disabled, modest readahead, bounded demuxer cache.
+        // Local playback: cache disabled, tight readahead (OS page cache backs
+        // local disk), and bounded demuxer cache to prevent 100+ MiB RAM bloat
+        // on high-bitrate 4K files.
+        final localForwardBytes = limitDemuxerCache
+            ? (isLowSpec ? 16 * 1024 * 1024 : 32 * 1024 * 1024)
+            : limits.forwardBytes;
+        final localBackBytes = limitDemuxerCache
+            ? (isLowSpec ? 4 * 1024 * 1024 : 8 * 1024 * 1024)
+            : limits.backBytes;
         if (shouldContinue?.call() == false) return;
         await nativePlayer
             .setProperty('cache', 'no', waitForInitialization: false)
@@ -661,7 +681,7 @@ class StreamingCoordinator {
         await nativePlayer
             .setProperty(
               'demuxer-readahead-secs',
-              isLowSpec ? '2' : '8',
+              isLowSpec ? '2' : (limitDemuxerCache ? '3' : '8'),
               waitForInitialization: false,
             )
             .timeout(const Duration(seconds: 1));
@@ -669,7 +689,7 @@ class StreamingCoordinator {
         await nativePlayer
             .setProperty(
               'demuxer-max-bytes',
-              limits.forwardBytes.toString(),
+              localForwardBytes.toString(),
               waitForInitialization: false,
             )
             .timeout(const Duration(seconds: 1));
@@ -677,7 +697,7 @@ class StreamingCoordinator {
         await nativePlayer
             .setProperty(
               'demuxer-max-back-bytes',
-              limits.backBytes.toString(),
+              localBackBytes.toString(),
               waitForInitialization: false,
             )
             .timeout(const Duration(seconds: 1));
@@ -974,10 +994,26 @@ class StreamingCoordinator {
     }
   }
 
+  bool get _needsDownshift =>
+      _consecutiveUnderruns >= 2 ||
+      (_currentState.bufferedDuration < const Duration(seconds: 1) &&
+          _currentState.bufferedDuration > Duration.zero);
+
   /// Evaluates whether an automatic quality switch should occur.
   void _evaluateAutoQuality(DateTime now) {
     if (_lastQualitySwitchTime != null &&
         now.difference(_lastQualitySwitchTime!) < _switchCooldown) {
+      return;
+    }
+
+    // Most reports are steady-state. Check eligibility before allocating
+    // and sorting the rendition list on the playback thread.
+    final needsDownshift = _needsDownshift;
+    final canUpshift = _healthyBufferStart != null &&
+        now.difference(_healthyBufferStart!) >= const Duration(seconds: 30);
+    if ((!needsDownshift && !canUpshift) ||
+        _currentState.activeRendition == null ||
+        _currentState.availableRenditions.length < 2) {
       return;
     }
 
@@ -999,11 +1035,6 @@ class StreamingCoordinator {
     final currentHeight = current.height ?? 0;
 
     // 1. Downshift check: persistent buffer depletion (< 1s) or >= 2 underruns in 30s
-    final needsDownshift =
-        _consecutiveUnderruns >= 2 ||
-        (_currentState.bufferedDuration < const Duration(seconds: 1) &&
-            _currentState.bufferedDuration > Duration.zero);
-
     if (needsDownshift && currentIndex > 0) {
       // Prefer stepping down to a strictly lower resolution tier when multiple
       // codecs share the current height.
@@ -1024,9 +1055,7 @@ class StreamingCoordinator {
     }
 
     // 2. Upshift check: >= 30s healthy buffer (> 8s) and sustained throughput >= 1.5x next rung
-    if (_healthyBufferStart != null &&
-        now.difference(_healthyBufferStart!) >= const Duration(seconds: 30) &&
-        currentIndex < renditions.length - 1) {
+    if (canUpshift && currentIndex < renditions.length - 1) {
       StreamRendition? nextRendition;
       for (var i = currentIndex + 1; i < renditions.length; i++) {
         if ((renditions[i].height ?? 0) > currentHeight) {

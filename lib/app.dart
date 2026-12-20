@@ -9,6 +9,7 @@ import 'data/services/open_request_coordinator.dart';
 import 'data/services/update_service.dart';
 import 'ui/core/app_theme.dart';
 import 'ui/core/components/media_accent_scope.dart';
+import 'ui/core/components/smooth_scroll_controller.dart';
 import 'ui/core/toast/app_toast_host.dart';
 import 'ui/core/tokens/motion.dart';
 import 'ui/player/player_controller.dart';
@@ -68,6 +69,7 @@ class MpvsonApp extends StatelessWidget {
           navigatorKey: navigatorKey,
           title: 'Mpvson',
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const AppScrollBehavior(),
           themeMode: themeMode,
           theme: AppTheme.lightTheme(accent: accentPreset.lightColor),
           darkTheme: AppTheme.darkTheme(

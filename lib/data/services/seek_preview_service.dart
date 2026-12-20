@@ -1193,13 +1193,12 @@ class SeekPreviewService {
        _cache = cache ?? SeekPreviewLRUCache(),
        _idleWorkerTimeout = idleWorkerTimeout ?? defaultIdleWorkerTimeout,
        _localIdleWorkerTimeout =
-           localIdleWorkerTimeout ?? defaultLocalIdleWorkerTimeout,
-       _localPrewarmDelay = localPrewarmDelay ?? defaultLocalPrewarmDelay {
+           localIdleWorkerTimeout ?? defaultLocalIdleWorkerTimeout {
     _clock.start();
   }
 
   static const Duration defaultIdleWorkerTimeout = Duration(seconds: 6);
-  static const Duration defaultLocalIdleWorkerTimeout = Duration(seconds: 45);
+  static const Duration defaultLocalIdleWorkerTimeout = Duration(seconds: 8);
   static const Duration defaultLocalPrewarmDelay = Duration(milliseconds: 350);
   static const Duration _liveSeekThrottle = Duration(milliseconds: 33);
   static const Duration _remoteSeekThrottle = Duration(milliseconds: 100);
@@ -1207,7 +1206,6 @@ class SeekPreviewService {
 
   final Duration _idleWorkerTimeout;
   final Duration _localIdleWorkerTimeout;
-  final Duration _localPrewarmDelay;
 
   final SeekPreviewBackendFactory _backendFactory;
   final void Function(bool extracting)? onExtractionStateChange;
@@ -1261,7 +1259,6 @@ class SeekPreviewService {
 
   Timer? _idleWorkerReleaseTimer;
   Timer? _pointerExitGraceTimer;
-  Timer? _prewarmTimer;
   Timer? _refineTimer;
   Timer? _playbackHealthTimer;
   Timer? _throttleTimer;
@@ -1430,8 +1427,6 @@ class SeekPreviewService {
     _intentRevision++;
     _pendingTarget = null;
     _pendingExact = false;
-    _prewarmTimer?.cancel();
-    _prewarmTimer = null;
     _refineTimer?.cancel();
     _throttleTimer?.cancel();
     _pointerExitGraceTimer?.cancel();
@@ -1493,71 +1488,9 @@ class SeekPreviewService {
       );
     }
 
-    if (!isRemote && !_isSuspended) {
-      _scheduleLocalPrewarm(source, sourceGen);
-    }
-  }
-
-  void _scheduleLocalPrewarm(String source, int sourceGen) {
-    _prewarmTimer?.cancel();
-    _prewarmTimer = Timer(_localPrewarmDelay, () {
-      _prewarmTimer = null;
-      unawaited(_runLocalPrewarm(source, sourceGen));
-    });
-  }
-
-  Future<void> _runLocalPrewarm(String source, int sourceGen) async {
-    if (_disposed ||
-        _sourceGeneration != sourceGen ||
-        _isSuspended ||
-        _isAudio ||
-        !_isSeekable ||
-        _currentSource != source ||
-        _isCurrentSourceRemote) {
-      return;
-    }
-    await _enqueueBackendOperation(() async {
-      if (_disposed ||
-          _sourceGeneration != sourceGen ||
-          _isSuspended ||
-          _isAudio ||
-          !_isSeekable ||
-          _currentSource != source ||
-          _isCurrentSourceRemote) {
-        return;
-      }
-      if (_backend != null && _backendSource == source) {
-        return;
-      }
-      var backend = _backend;
-      if (backend == null) {
-        backend = _backendFactory();
-        _backend = backend;
-      }
-      try {
-        await backend.open(
-          source,
-          start: Duration.zero,
-          timeout: const Duration(seconds: 5),
-        );
-        if (!_disposed &&
-            _sourceGeneration == sourceGen &&
-            _currentSource == source &&
-            identical(_backend, backend)) {
-          _backendSource = source;
-          _scheduleIdleWorkerRelease();
-          if (_interactionActive) {
-            _restoreLatestIntent();
-          }
-        }
-      } on Object catch (error) {
-        _record(
-          'preview.prewarm',
-          message: 'Local preview pre-warm skipped',
-          error: error,
-        );
-      }
-    });
+    // Keep the preview worker strictly lazy: do not spawn a second libmpv +
+    // ANGLE/D3D11 context on video open. It initializes on-demand when the
+    // user actually hovers or scrubs the seek bar.
   }
 
   /// Sets audio state for the current media.
@@ -1566,8 +1499,6 @@ class SeekPreviewService {
     _isAudio = isAudio;
     if (isAudio) {
       _cancelActiveRequest();
-      _prewarmTimer?.cancel();
-      _prewarmTimer = null;
       _pointerExitGraceTimer?.cancel();
       _intentRevision++;
       _pendingTarget = null;
@@ -1583,8 +1514,6 @@ class SeekPreviewService {
     _isSeekable = isSeekable;
     if (!isSeekable) {
       _cancelActiveRequest();
-      _prewarmTimer?.cancel();
-      _prewarmTimer = null;
       _pointerExitGraceTimer?.cancel();
       _intentRevision++;
       _pendingTarget = null;
@@ -1607,8 +1536,6 @@ class SeekPreviewService {
       if (_interactionOwner != null) _interactionGeneration++;
       _interactionOwner = owner;
     }
-    _prewarmTimer?.cancel();
-    _prewarmTimer = null;
     _idleWorkerReleaseTimer?.cancel();
     _pointerExitGraceTimer?.cancel();
 
@@ -2263,8 +2190,6 @@ class SeekPreviewService {
     _throttleTimer = null;
     _pointerExitGraceTimer?.cancel();
     _pointerExitGraceTimer = null;
-    _prewarmTimer?.cancel();
-    _prewarmTimer = null;
     _idleWorkerReleaseTimer?.cancel();
     _idleWorkerReleaseTimer = null;
     // Capture the generation established by this detach. If another seek bar
@@ -2400,8 +2325,6 @@ class SeekPreviewService {
   void suspend() {
     if (_disposed) return;
     _cancelActiveRequest();
-    _prewarmTimer?.cancel();
-    _prewarmTimer = null;
     _pointerExitGraceTimer?.cancel();
     _idleWorkerReleaseTimer?.cancel();
     _isSuspended = true;
@@ -2425,13 +2348,6 @@ class SeekPreviewService {
     _isSuspended = false;
     if (_interactionActive) {
       _restoreLatestIntent();
-    } else if (!_isCurrentSourceRemote &&
-        !_isAudio &&
-        _isSeekable &&
-        _currentSource != null &&
-        _currentSource!.isNotEmpty &&
-        _backendSource != _currentSource) {
-      _scheduleLocalPrewarm(_currentSource!, _sourceGeneration);
     }
   }
 
@@ -2527,7 +2443,6 @@ class SeekPreviewService {
     _pendingExact = false;
     _idleWorkerReleaseTimer?.cancel();
     _pointerExitGraceTimer?.cancel();
-    _prewarmTimer?.cancel();
     _refineTimer?.cancel();
     _throttleTimer?.cancel();
     _playbackHealthTimer?.cancel();

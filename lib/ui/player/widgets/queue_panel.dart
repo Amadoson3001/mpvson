@@ -12,6 +12,7 @@ import '../../core/app_theme.dart';
 import '../../core/components/app_dialog.dart';
 import '../../core/toast/app_toast.dart';
 import '../../core/components/playback_pulse.dart';
+import '../../core/components/smooth_scroll_controller.dart';
 import '../player_controller.dart';
 import '../views/player_drag_drop.dart';
 
@@ -41,6 +42,7 @@ class QueuePanel extends StatefulWidget {
 
 class _QueuePanelState extends State<QueuePanel> {
   final _searchController = TextEditingController();
+  final _scrollController = SmoothScrollController(debugLabel: 'QueuePanel');
   final _isScrollingNotifier = ValueNotifier<bool>(false);
 
   /// Rows currently collapsing out, keyed by entry id so a queue that changes
@@ -68,6 +70,7 @@ class _QueuePanelState extends State<QueuePanel> {
   void dispose() {
     _scrollDebounceTimer?.cancel();
     _isScrollingNotifier.dispose();
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -215,9 +218,9 @@ class _QueuePanelState extends State<QueuePanel> {
                         ),
                       ),
                     ),
-                    AnimatedBuilder(
-                      animation: widget.controller,
-                      builder: (context, _) => _QueueFooter(
+                    ValueListenableBuilder<QueueSnapshot>(
+                      valueListenable: widget.controller.queueListenable,
+                      builder: (context, _, _) => _QueueFooter(
                         canUndo: widget.controller.canUndo,
                         hasItems: queue.isNotEmpty,
                         onAddFiles: widget.onAddFiles,
@@ -305,6 +308,8 @@ class _QueuePanelState extends State<QueuePanel> {
         // would rebuild every row and drop the scroll position.
         return ReorderableListView.builder(
           key: const PageStorageKey<String>('queue-list'),
+          scrollController: _scrollController,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(480),
           buildDefaultDragHandles: false,
           padding: const EdgeInsets.symmetric(vertical: 3),
           itemCount: visible.length,

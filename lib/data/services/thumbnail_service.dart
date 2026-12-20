@@ -70,6 +70,7 @@ class MediaKitThumbnailService implements ThumbnailService {
   static const int _maximumPendingDiskWriteBytes = 8 * 1024 * 1024;
   static const int _maximumPendingDiskWriteCount = 256;
   static const int _diskRescanWriteInterval = 32;
+  static const Duration _memoryFreshnessWindow = Duration(seconds: 15);
 
   final ThumbnailExtractor _extractor;
   final ThumbnailImageValidator _imageValidator;
@@ -161,6 +162,18 @@ class MediaKitThumbnailService implements ThumbnailService {
     }
 
     final key = MediaEntry.canonicalSource(entry.path);
+    final now = DateTime.now();
+    final cached = _memory[key];
+    if (cached != null &&
+        (cached.expiresAt == null || cached.expiresAt!.isAfter(now)) &&
+        now.difference(cached.validatedAt) < _memoryFreshnessWindow) {
+      _memory.remove(key);
+      _memory[key] = cached;
+      return _ImmediateThumbnailRequestHandle(
+        entry,
+        _withKnownDuration(cached.thumbnail, entry.duration),
+      );
+    }
 
     var active = _activeRequests[key];
     if (active == null || active.isCompleted) {
@@ -352,7 +365,12 @@ class MediaKitThumbnailService implements ThumbnailService {
           (memory.expiresAt == null ||
               memory.expiresAt!.isAfter(DateTime.now()))) {
         _memory.remove(key);
-        _memory[key] = memory;
+        _memory[key] = _MemoryThumbnail(
+          memory.fingerprint,
+          memory.thumbnail,
+          memory.expiresAt,
+          DateTime.now(),
+        );
         return _withKnownDuration(memory.thumbnail, entry.duration);
       }
       if (memory != null) _removeMemory(key);
@@ -812,7 +830,12 @@ class MediaKitThumbnailService implements ThumbnailService {
   }) {
     _removeMemory(key);
     if (thumbnail.byteLength > _maxMemoryBytes) return;
-    _memory[key] = _MemoryThumbnail(fingerprint, thumbnail, expiresAt);
+    _memory[key] = _MemoryThumbnail(
+      fingerprint,
+      thumbnail,
+      expiresAt,
+      DateTime.now(),
+    );
     _memoryBytes += thumbnail.byteLength;
     while (_memory.isNotEmpty &&
         (_memoryBytes > _maxMemoryBytes || _memory.length > 128)) {
@@ -1440,11 +1463,17 @@ class _SourceSnapshot {
 }
 
 class _MemoryThumbnail {
-  const _MemoryThumbnail(this.fingerprint, this.thumbnail, this.expiresAt);
+  const _MemoryThumbnail(
+    this.fingerprint,
+    this.thumbnail,
+    this.expiresAt,
+    this.validatedAt,
+  );
 
   final String fingerprint;
   final MediaThumbnail thumbnail;
   final DateTime? expiresAt;
+  final DateTime validatedAt;
 }
 
 class _ExtractionTask {

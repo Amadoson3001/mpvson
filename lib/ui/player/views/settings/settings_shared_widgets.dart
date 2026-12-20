@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_motion.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/components/app_toggle_switch.dart';
+import '../../../core/components/smooth_scroll_controller.dart';
 import '../../../core/slider_overlay.dart';
 
 class SettingsContentContainer extends StatelessWidget {
@@ -11,13 +12,17 @@ class SettingsContentContainer extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(28, 12, 28, 40),
-    child: Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1200),
-        child: child,
+  Widget build(BuildContext context) => SmoothScrollBuilder(
+    debugLabel: 'SettingsContent',
+    builder: (context, controller) => SingleChildScrollView(
+      controller: controller,
+      padding: const EdgeInsets.fromLTRB(28, 12, 28, 40),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: child,
+        ),
       ),
     ),
   );
@@ -199,13 +204,17 @@ class _SettingsCardGroupState extends State<SettingsCardGroup>
     return AnimatedBuilder(
       animation: _curve,
       child: content,
-      builder: (context, child) => Opacity(
-        opacity: _curve.value.clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(0, 14 * (1 - _curve.value)),
-          child: child,
-        ),
-      ),
+      builder: (context, child) {
+        final value = _curve.value;
+        if (value >= 0.999) return child!;
+        return Opacity(
+          opacity: value.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, 14 * (1 - value)),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

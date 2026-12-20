@@ -2,6 +2,7 @@
 #define RUNNER_GPU_INFO_H_
 
 #include <flutter/binary_messenger.h>
+#include <flutter/dart_project.h>
 #include <flutter/encodable_value.h>
 #include <flutter/method_channel.h>
 
@@ -19,6 +20,7 @@ class GpuInfo {
   GpuInfo(const GpuInfo&) = delete;
   GpuInfo& operator=(const GpuInfo&) = delete;
 
+  static flutter::GpuPreference LaunchPreference();
   void Initialize(flutter::BinaryMessenger* messenger);
   void CleanUp();
   void SetFlutterAdapterLuid(int64_t luid) { flutter_adapter_luid_ = luid; }

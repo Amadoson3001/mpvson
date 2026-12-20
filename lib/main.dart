@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -189,7 +190,7 @@ Future<void> _applyGpuLaunchPreference(GraphicsSettings settings) async {
       await gpu.setPreference(level);
     }
   } on Object {
-    // Flutter already requested the high-performance compositor GPU.
+    // The current compositor already uses the preference from launch.
   }
 }
 
@@ -553,6 +554,7 @@ Future<void> main(List<String> arguments) async {
     );
 
     final parsedCli = parseCliArguments(arguments);
+    _attachBenchHookIfEnabled(readyPlayback);
     if (parsedCli.sources.isNotEmpty) {
       final origin = OpenOrigin.startupArgs;
       final intent = parsedCli.enqueue ? OpenIntent.enqueue : OpenIntent.normal;
@@ -585,6 +587,120 @@ Future<void> _showFallbackWindow() async {
   } on Object {
     // If the window plugin itself failed, Flutter's fallback still remains
     // available to the platform runner rather than masking the startup error.
+  }
+}
+
+/// Optional env-gated benchmark telemetry hook for full-app 4K profiling.
+///
+/// Complete no-op unless `MPVSON_BENCH_LOG` is set in the process environment.
+void _attachBenchHookIfEnabled(PlaybackService playback) {
+  final logPath = Platform.environment['MPVSON_BENCH_LOG']?.trim();
+  if (logPath == null || logPath.isEmpty) return;
+
+  final mute = Platform.environment['MPVSON_BENCH_MUTE']?.trim();
+  final muteEnabled = mute == '1' || mute?.toLowerCase() == 'true';
+  final exitOnEofRaw = Platform.environment['MPVSON_BENCH_EXIT_ON_EOF']?.trim();
+  final exitOnEof =
+      exitOnEofRaw == '1' || exitOnEofRaw?.toLowerCase() == 'true';
+
+  final logFile = File(logPath);
+  final clock = Stopwatch()..start();
+  var sampling = false;
+  var exiting = false;
+
+  void writeRecord(Map<String, Object?> data) {
+    try {
+      logFile.parent.createSync(recursive: true);
+      logFile.writeAsStringSync('${jsonEncode(data)}\n', mode: FileMode.append);
+    } on Object {
+      // Never crash the app if benchmark log write fails.
+    }
+  }
+
+  final player = playback.player;
+  final native = player.platform;
+  if (muteEnabled && native is NativePlayer) {
+    unawaited(() async {
+      try {
+        await player.handle;
+        await native.setProperty('mute', 'yes', waitForInitialization: false);
+      } on Object {
+        // Best effort.
+      }
+    }());
+  }
+
+  Future<void> sample({bool isEof = false}) async {
+    if (sampling) return;
+    sampling = true;
+    try {
+      final record = <String, Object?>{
+        'ms': clock.elapsedMilliseconds,
+        'eof': isEof,
+        'position': player.state.position.inMilliseconds,
+        'rss': ProcessInfo.currentRss,
+      };
+      if (native is NativePlayer) {
+        for (final prop in const <String>[
+          'hwdec-current',
+          'hwdec-extra-frames',
+          'frame-drop-count',
+          'decoder-frame-drop-count',
+          'estimated-vf-fps',
+          'avsync',
+          'video-format',
+          'container-fps',
+        ]) {
+          try {
+            record[prop] = await native
+                .getProperty(prop, waitForInitialization: false)
+                .timeout(const Duration(seconds: 1));
+          } on Object {
+            record[prop] = null;
+          }
+        }
+      }
+      try {
+        final vc = playback.videoController;
+        final platform = await vc.platform.future.timeout(
+          const Duration(milliseconds: 500),
+        );
+        record['width'] = platform.rect.value?.width;
+        record['height'] = platform.rect.value?.height;
+        final stats = await platform.getNativeStats().timeout(
+          const Duration(seconds: 1),
+        );
+        record.addAll(stats);
+      } on Object {
+        // Video controller may not be attached yet.
+      }
+      writeRecord(record);
+    } finally {
+      sampling = false;
+    }
+  }
+
+  final timer = Timer.periodic(const Duration(seconds: 5), (_) {
+    if (!exiting) unawaited(sample());
+  });
+
+  if (exitOnEof) {
+    late final StreamSubscription<bool> sub;
+    sub = player.stream.completed.listen((completed) {
+      if (!completed || exiting) return;
+      exiting = true;
+      timer.cancel();
+      unawaited(() async {
+        await sub.cancel();
+        await sample(isEof: true);
+        try {
+          await playback.dispose().timeout(const Duration(seconds: 5));
+        } on Object {
+          // Best-effort clean teardown before exit.
+        }
+        exit(0);
+      }());
+    });
   }
 }
 

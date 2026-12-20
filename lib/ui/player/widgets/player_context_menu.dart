@@ -63,44 +63,51 @@ class PlayerContextMenu extends StatelessWidget {
   final String Function(PlayerAction action)? shortcutLabel;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: playerController,
-    // Keep the video surface as AnimatedBuilder.child so controller ticks
-    // rebuild the menu model without marking the texture tree dirty.
-    builder: (context, videoChild) => Stack(
-      fit: StackFit.passthrough,
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onSecondaryTapDown: (details) {
-            menuController.open(position: details.localPosition);
-          },
-          onTapDown: (_) {
-            if (menuController.isOpen) menuController.close();
-          },
-          child: videoChild,
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapDown: (details) {
+          menuController.open(position: details.localPosition);
+        },
+        onTapDown: (_) {
+          if (menuController.isOpen) menuController.close();
+        },
+        child: child,
+      ),
+      Positioned(
+        left: 0,
+        top: 0,
+        child: MenuAnchor(
+          controller: menuController,
+          consumeOutsideTap: false,
+          animated: !AppMotion.reduce(context),
+          style: _popupMenuStyle(context),
+          onOpen: () => onMenuVisibilityChanged(true),
+          onClose: () => onMenuVisibilityChanged(false),
+          clipBehavior: Clip.antiAlias,
+          // Only subscribe while the popup is mounted. Building all track
+          // and quality actions during closed-menu playback is unnecessary.
+          menuChildren: [
+            ListenableBuilder(
+              listenable: playerController,
+              builder: (context, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _menuChildren(context),
+              ),
+            ),
+          ],
+          builder: (context, controller, _) => const SizedBox.shrink(),
         ),
-        Positioned(
-          left: 0,
-          top: 0,
-          child: MenuAnchor(
-            controller: menuController,
-            consumeOutsideTap: false,
-            animated: !AppMotion.reduce(context),
-            style: _popupMenuStyle(context),
-            onOpen: () => onMenuVisibilityChanged(true),
-            onClose: () => onMenuVisibilityChanged(false),
-            menuChildren: _menuChildren(context),
-            builder: (context, controller, _) => const SizedBox.shrink(),
-          ),
-        ),
-      ],
-    ),
-    child: child,
+      ),
+    ],
   );
 
   List<Widget> _menuChildren(BuildContext context) {
-    final canPlay = playerController.current != null;
+    final current = playerController.current;
+    final canPlay = current != null;
     final canSeek =
         playerController.hasMedia && playerController.duration > Duration.zero;
     final hasMedia = playerController.hasMedia;
@@ -241,8 +248,8 @@ class PlayerContextMenu extends StatelessWidget {
           onPressed: onSaveScreenshot,
         ),
       if (hasMedia &&
-          playerController.current != null &&
-          MediaSource.isNetworkUrl(playerController.current!.path) &&
+          current != null &&
+          MediaSource.isNetworkUrl(current.path) &&
           onCopyUrl != null)
         _menuAction(
           context,
@@ -251,8 +258,8 @@ class PlayerContextMenu extends StatelessWidget {
           onPressed: onCopyUrl,
         ),
       if (hasMedia &&
-          playerController.current != null &&
-          !MediaSource.isNetworkUrl(playerController.current!.path) &&
+          current != null &&
+          !MediaSource.isNetworkUrl(current.path) &&
           onShowInFolder != null)
         _menuAction(
           context,
@@ -400,7 +407,7 @@ class PlayerContextMenu extends StatelessWidget {
     required List<Widget> children,
   }) => SubmenuButton(
     animated: !AppMotion.reduce(context),
-    style: _submenuButtonStyle(context),
+    style: _menuItemButtonStyle(context),
     menuStyle: _submenuPopupMenuStyle(context),
     leadingIcon: Icon(icon, size: 19),
     menuChildren: children,
@@ -425,13 +432,15 @@ class PlayerContextMenu extends StatelessWidget {
       child: _leadingMenuIcon(icon, animated: animateLeadingIcon),
     ),
     trailingIcon: SizedBox(
-      width: 48,
+      width: 64,
       child: Align(
         alignment: Alignment.centerRight,
         child: checked
             ? Icon(Icons.check_rounded, size: 17, color: accent)
             : Text(
                 trailing ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.right,
                 style: TextStyle(
                   color: context.palette.muted,
@@ -477,8 +486,8 @@ MenuStyle _menuPanelStyle(BuildContext context, Color color) => MenuStyle(
     context.palette.background.withValues(alpha: 0.55),
   ),
   elevation: const WidgetStatePropertyAll(10),
-  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 5)),
-  maximumSize: const WidgetStatePropertyAll(Size(320, 420)),
+  padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
+  maximumSize: const WidgetStatePropertyAll(Size(320, double.infinity)),
   shape: WidgetStatePropertyAll(
     RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.artwork),
@@ -493,20 +502,26 @@ ButtonStyle _menuItemButtonStyle(BuildContext context) {
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     foregroundColor: context.palette.text,
     disabledForegroundColor: context.palette.muted,
-    minimumSize: const Size(260, 40),
-    padding: const EdgeInsets.symmetric(horizontal: 10),
+    minimumSize: const Size(256, 32),
+    padding: const EdgeInsetsDirectional.only(start: 10, end: 18),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.control),
       side: BorderSide.none,
     ),
     side: BorderSide.none,
     backgroundColor: Colors.transparent,
-    overlayColor: accent.withValues(alpha: 0.08),
+    animationDuration: Duration.zero,
   ).copyWith(
     side: const WidgetStatePropertyAll(BorderSide.none),
+    // Flutter moves focus on pointer hover. A separate hover fill leaves
+    // two rows highlighted when scrolling under a stationary pointer.
+    overlayColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.pressed)
+          ? accent.withValues(alpha: 0.08)
+          : Colors.transparent,
+    ),
     backgroundColor: WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.hovered) ||
-          states.contains(WidgetState.focused)) {
+      if (states.contains(WidgetState.focused)) {
         return accent.withValues(alpha: 0.14);
       }
       return Colors.transparent;
@@ -515,45 +530,7 @@ ButtonStyle _menuItemButtonStyle(BuildContext context) {
       if (states.contains(WidgetState.disabled)) {
         return context.palette.muted;
       }
-      if (states.contains(WidgetState.hovered) ||
-          states.contains(WidgetState.focused)) {
-        return context.palette.text;
-      }
-      return context.palette.secondaryText;
-    }),
-  );
-}
-
-ButtonStyle _submenuButtonStyle(BuildContext context) {
-  final accent = Theme.of(context).colorScheme.primary;
-  return SubmenuButton.styleFrom(
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    foregroundColor: context.palette.text,
-    disabledForegroundColor: context.palette.muted,
-    minimumSize: const Size(260, 40),
-    padding: const EdgeInsets.symmetric(horizontal: 10),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadii.control),
-      side: BorderSide.none,
-    ),
-    side: BorderSide.none,
-    backgroundColor: Colors.transparent,
-    overlayColor: accent.withValues(alpha: 0.08),
-  ).copyWith(
-    side: const WidgetStatePropertyAll(BorderSide.none),
-    backgroundColor: WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.hovered) ||
-          states.contains(WidgetState.focused)) {
-        return accent.withValues(alpha: 0.14);
-      }
-      return Colors.transparent;
-    }),
-    iconColor: WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.disabled)) {
-        return context.palette.muted;
-      }
-      if (states.contains(WidgetState.hovered) ||
-          states.contains(WidgetState.focused)) {
+      if (states.contains(WidgetState.focused)) {
         return context.palette.text;
       }
       return context.palette.secondaryText;

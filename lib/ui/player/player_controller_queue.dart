@@ -52,7 +52,8 @@ extension PlayerControllerQueue on PlayerController {
     _metadata = MediaMetadata.empty;
   }
 
-  List<MediaEntry> get recent => _unmodifiableRecent;
+  List<MediaEntry> get recent =>
+      _unmodifiableRecent ??= List<MediaEntry>.unmodifiable(_recent);
 
   bool get canUndo => _undo != null;
 
@@ -316,7 +317,7 @@ extension PlayerControllerQueue on PlayerController {
         _recent.length,
       );
     }
-    _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+    _unmodifiableRecent = null;
     _rebuildRecentEntryIndices();
   }
 
@@ -335,7 +336,7 @@ extension PlayerControllerQueue on PlayerController {
     );
     if (index < 0) return null;
     final removed = _recent.removeAt(index);
-    _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+    _unmodifiableRecent = null;
     _rebuildRecentEntryIndices();
     _scheduleSave();
     _notifyIfOpen();
@@ -356,7 +357,7 @@ extension PlayerControllerQueue on PlayerController {
         _recent.length,
       );
     }
-    _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+    _unmodifiableRecent = null;
     _rebuildRecentEntryIndices();
     _scheduleSave();
     _notifyIfOpen();
@@ -380,7 +381,7 @@ extension PlayerControllerQueue on PlayerController {
     _recent
       ..clear()
       ..addAll(_canonicalizeRecent(entries));
-    _unmodifiableRecent = List<MediaEntry>.unmodifiable(_recent);
+    _unmodifiableRecent = null;
     _rebuildRecentEntryIndices();
     _scheduleSave();
     _notifyIfOpen();

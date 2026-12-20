@@ -444,6 +444,21 @@ EncodableValue ResolveAdapterByLuid(std::optional<int64_t> luid) {
 
 }  // namespace
 
+// Dart resolves automatic mode to a Windows launch preference. Read the
+// saved choice before Flutter creates its device and the shared video texture.
+flutter::GpuPreference GpuInfo::LaunchPreference() {
+  // Keep the existing startup fallback when Windows has no saved choice.
+  // Some hybrid laptops use considerably more CPU for 4K on the iGPU.
+  switch (ReadPreferenceLevel().value_or(2)) {
+    case 1:
+      return flutter::GpuPreference::LowPowerPreference;
+    case 2:
+      return flutter::GpuPreference::HighPerformancePreference;
+    default:
+      return flutter::GpuPreference::NoPreference;
+  }
+}
+
 GpuInfo::~GpuInfo() {
   CleanUp();
 }

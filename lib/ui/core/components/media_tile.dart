@@ -88,6 +88,8 @@ class _MediaTileState extends State<MediaTile> {
             );
           }
         },
+        hoverColor: Colors.transparent,
+        highlightColor: Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.artwork),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

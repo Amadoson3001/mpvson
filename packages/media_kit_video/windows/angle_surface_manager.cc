@@ -30,14 +30,6 @@
 
 int ANGLESurfaceManager::instance_count_ = 0;
 
-static bool IsRingPoolEnabled() {
-  wchar_t buf[16]{};
-  const DWORD len =
-      ::GetEnvironmentVariableW(L"MPVSON_GPU_RING_POOL", buf, 16);
-  if (len == 0 || len >= 16) return false;
-  return wcscmp(buf, L"1") == 0 || _wcsicmp(buf, L"true") == 0;
-}
-
 static bool IsForcedAngleFailStage(const wchar_t* expected) {
   wchar_t buf[32]{};
   const DWORD len =
@@ -162,79 +154,47 @@ bool ANGLESurfaceManager::SetSize(int32_t width, int32_t height) {
 bool ANGLESurfaceManager::Draw(const std::function<bool()>& callback,
                                bool present) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (surface_ == EGL_NO_SURFACE || active_backing_ == nullptr) {
+  if (active_backing_ == nullptr || surface_ == EGL_NO_SURFACE) {
     return false;
   }
-  if (!MakeCurrent(true)) {
+  if (!MakeCurrentSurface(surface_)) {
     return false;
   }
   const bool ok = callback();
   if (!ok || !present) {
-    MakeCurrent(false);
+    // Keep the context current on the render worker to avoid redundant
+    // eglMakeCurrent detach/reattach overhead on the next frame.
     return ok;
   }
-  const auto copy_start = std::chrono::steady_clock::now();
+  const auto submit_start = std::chrono::steady_clock::now();
   SwapBuffers();
-  int slot = active_backing_->next_slot;
-  if (active_backing_->slot_count > 1 && d3d_11_device_context_ != nullptr) {
-    int chosen = -1;
-    for (int offset = 0; offset < active_backing_->slot_count; ++offset) {
-      const int candidate =
-          (active_backing_->next_slot + offset) % active_backing_->slot_count;
-      if (candidate == active_backing_->published_slot) {
-        continue;
-      }
-      if (!active_backing_->query_issued[candidate] ||
-          !active_backing_->copy_queries[candidate] ||
-          d3d_11_device_context_->GetData(
-              active_backing_->copy_queries[candidate].Get(), nullptr, 0,
-              D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK) {
-        chosen = candidate;
-        break;
-      }
-    }
-    if (chosen < 0) {
-      gpu_missed_publishes_.fetch_add(1, std::memory_order_relaxed);
-      MakeCurrent(false);
-      return true;
-    }
-    slot = chosen;
-  }
   if (d3d_11_device_context_ != nullptr &&
       active_backing_->internal_texture &&
-      active_backing_->public_textures[slot]) {
+      active_backing_->public_texture) {
     d3d_11_device_context_->CopyResource(
-        active_backing_->public_textures[slot].Get(),
+        active_backing_->public_texture.Get(),
         active_backing_->internal_texture.Get());
     d3d_11_device_context_->Flush();
-    if (active_backing_->copy_queries[slot]) {
-      d3d_11_device_context_->End(active_backing_->copy_queries[slot].Get());
-      active_backing_->query_issued[slot] = true;
-    }
-    const auto copy_end = std::chrono::steady_clock::now();
-    last_copy_submit_us_.store(
-        std::chrono::duration_cast<std::chrono::microseconds>(copy_end -
-                                                              copy_start)
-            .count(),
-        std::memory_order_relaxed);
-    active_backing_->published_slot = slot;
-    Publish(active_backing_, slot);
-    active_backing_->next_slot = (slot + 1) % active_backing_->slot_count;
   }
-  MakeCurrent(false);
+  const auto submit_end = std::chrono::steady_clock::now();
+  last_copy_submit_us_.store(
+      std::chrono::duration_cast<std::chrono::microseconds>(submit_end -
+                                                            submit_start)
+          .count(),
+      std::memory_order_relaxed);
+  Publish(active_backing_);
   return true;
 }
 
 void ANGLESurfaceManager::Publish(
-    const std::shared_ptr<SurfaceBacking>& backing,
-    int slot) {
+    const std::shared_ptr<SurfaceBacking>& backing) {
   if (!backing) return;
   const uint64_t next_publish =
       publish_count_.fetch_add(1, std::memory_order_relaxed) + 1;
   {
     std::lock_guard<std::mutex> lock(publish_mutex_);
     published_.backing = backing;
-    published_.handle = backing->public_handles[slot];
+    published_.handle = backing->public_handle;
     published_.width = backing->width;
     published_.height = backing->height;
     published_.generation = backing->generation;
@@ -247,20 +207,12 @@ void ANGLESurfaceManager::Read() {
   // |publish_mutex_|, which is never held across GPU/GL work.
 }
 
-void ANGLESurfaceManager::DestroyEGLSurface(EGLSurface* surface,
-                                            GLuint* tex_id) {
-  if (display_ != EGL_NO_DISPLAY && *surface != EGL_NO_SURFACE &&
-      *tex_id != 0) {
-    if (eglMakeCurrent(display_, *surface, *surface, context_) != EGL_FALSE) {
-      eglReleaseTexImage(display_, *surface, EGL_BACK_BUFFER);
-      glDeleteTextures(1, tex_id);
-      *tex_id = 0;
-    }
-  }
-  if (display_ != EGL_NO_DISPLAY) {
-    eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, context_);
-  }
+void ANGLESurfaceManager::DestroyEGLSurface(EGLSurface* surface) {
   if (display_ != EGL_NO_DISPLAY && *surface != EGL_NO_SURFACE) {
+    if (eglGetCurrentSurface(EGL_DRAW) == *surface ||
+        eglGetCurrentSurface(EGL_READ) == *surface) {
+      eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
     eglDestroySurface(display_, *surface);
   }
   *surface = EGL_NO_SURFACE;
@@ -273,18 +225,16 @@ bool ANGLESurfaceManager::RecreateSurface(int32_t width, int32_t height) {
     return false;
   }
   EGLSurface next_surface = EGL_NO_SURFACE;
-  GLuint next_tex_id = 0;
-  if (!CreateAndBindEGLSurface(next_backing->internal_handle, width, height,
-                               &next_surface, &next_tex_id)) {
-    DestroyEGLSurface(&next_surface, &next_tex_id);
+  if (!CreateEGLSurface(next_backing->internal_handle, width, height,
+                        &next_surface)) {
+    DestroyEGLSurface(&next_surface);
     return false;
   }
-  // Commit transactionally: release the previous EGL surface/texture and
-  // install the new backing. |published_| continues to hold the previous
-  // backing until the next successful |Draw| publishes the new frame.
-  DestroyEGLSurface(&surface_, &tex_id_);
+  // Commit transactionally: release the previous EGL surface and install
+  // the new backing. |published_| continues to hold the previous backing
+  // until the next successful |Draw| publishes the new frame.
+  DestroyEGLSurface(&surface_);
   surface_ = next_surface;
-  tex_id_ = next_tex_id;
   active_backing_ = std::move(next_backing);
   width_ = width;
   height_ = height;
@@ -308,16 +258,21 @@ void ANGLESurfaceManager::Trim() {
   }
 }
 
+bool ANGLESurfaceManager::MakeCurrentSurface(EGLSurface surface) {
+  if (display_ == EGL_NO_DISPLAY || surface == EGL_NO_SURFACE) return false;
+  if (eglGetCurrentDisplay() == display_ &&
+      eglGetCurrentContext() == context_ &&
+      eglGetCurrentSurface(EGL_DRAW) == surface &&
+      eglGetCurrentSurface(EGL_READ) == surface) {
+    return true;
+  }
+  return eglMakeCurrent(display_, surface, surface, context_) != EGL_FALSE;
+}
+
 bool ANGLESurfaceManager::MakeCurrent(bool value) {
   if (display_ == EGL_NO_DISPLAY) return !value;
   if (value) {
-    if (eglGetCurrentDisplay() == display_ &&
-        eglGetCurrentContext() == context_ &&
-        eglGetCurrentSurface(EGL_DRAW) == surface_ &&
-        eglGetCurrentSurface(EGL_READ) == surface_) {
-      return true;
-    }
-    return eglMakeCurrent(display_, surface_, surface_, context_) != EGL_FALSE;
+    return MakeCurrentSurface(surface_);
   } else {
     if (eglGetCurrentContext() == EGL_NO_CONTEXT &&
         eglGetCurrentSurface(EGL_DRAW) == EGL_NO_SURFACE &&
@@ -331,7 +286,7 @@ bool ANGLESurfaceManager::MakeCurrent(bool value) {
 
 void ANGLESurfaceManager::SwapBuffers() {
   // Same-device ANGLE can submit with glFlush; CopyResource then waits on the
-  // GPU. Separate devices still need glFinish so the copy is not stale.
+  // GPU. Separate devices still need glFinish before CopyResource.
   if (angle_shares_d3d_device_) {
     glFlush();
   } else {
@@ -351,14 +306,14 @@ void ANGLESurfaceManager::Create() {
   if (!CreateBacking(width_, height_, 1, &initial_backing)) {
     throw std::runtime_error("Unable to create Direct3D shared texture.");
   }
-  if (!CreateAndBindEGLSurface(initial_backing->internal_handle, width_,
-                               height_, &surface_, &tex_id_)) {
-    DestroyEGLSurface(&surface_, &tex_id_);
+  if (!CreateEGLSurface(initial_backing->internal_handle, width_, height_,
+                        &surface_)) {
+    DestroyEGLSurface(&surface_);
     throw std::runtime_error("Unable to create ANGLE EGL surface.");
   }
   active_backing_ = std::move(initial_backing);
   generation_ = 1;
-  Publish(active_backing_, 0);
+  Publish(active_backing_);
 }
 
 void ANGLESurfaceManager::CleanUp(bool release_context) {
@@ -366,7 +321,7 @@ void ANGLESurfaceManager::CleanUp(bool release_context) {
     std::lock_guard<std::mutex> lock(publish_mutex_);
     published_ = PublishedSurface{};
   }
-  DestroyEGLSurface(&surface_, &tex_id_);
+  DestroyEGLSurface(&surface_);
   active_backing_.reset();
 
   if (release_context) {
@@ -483,25 +438,13 @@ bool ANGLESurfaceManager::CreateBacking(
                            desc)) {
     return false;
   }
-  backing->slot_count =
-      IsRingPoolEnabled() ? SurfaceBacking::kMaxPublicSlots : 1;
-  D3D11_QUERY_DESC query_desc{};
-  query_desc.Query = D3D11_QUERY_EVENT;
-  for (int i = 0; i < backing->slot_count; ++i) {
-    if (!CreateSharedTexture(backing->public_textures[i],
-                             &backing->public_handles[i], desc)) {
-      return false;
-    }
-    if (backing->public_handles[i] == nullptr) {
-      FAIL("CreateBacking: null public shared HANDLE");
-    }
-    if (d3d_11_device_ != nullptr) {
-      d3d_11_device_->CreateQuery(&query_desc,
-                                  backing->copy_queries[i].GetAddressOf());
-    }
+  if (!CreateSharedTexture(backing->public_texture, &backing->public_handle,
+                           desc)) {
+    return false;
   }
-  if (backing->internal_handle == nullptr) {
-    FAIL("CreateBacking: null internal shared HANDLE");
+  if (backing->internal_handle == nullptr ||
+      backing->public_handle == nullptr) {
+    FAIL("CreateBacking: null shared HANDLE");
   }
   *out_backing = std::move(backing);
   return true;
@@ -593,29 +536,36 @@ bool ANGLESurfaceManager::CreateEGLDisplay() {
   FAIL("eglGetPlatformDisplayEXT");
 }
 
-bool ANGLESurfaceManager::CreateAndBindEGLSurface(HANDLE internal_handle,
-                                                  int32_t width,
-                                                  int32_t height,
-                                                  EGLSurface* out_surface,
-                                                  GLuint* out_tex_id) {
+bool ANGLESurfaceManager::EnsureEGLContext() {
+  if (context_ != EGL_NO_CONTEXT) {
+    return true;
+  }
+  auto count = 0;
+  auto result = eglChooseConfig(display_, kEGLConfigurationAttributes, &config_,
+                                1, &count);
+  if (result == EGL_FALSE || count == 0) {
+    FAIL("eglChooseConfig");
+  }
+  // Prefer OpenGL ES 3.0 so libmpv unlocks 16-bit float FBOs, high-precision
+  // scalers (lanczos/mitchell), dithering, debanding, and 10-bit textures.
+  context_ = eglCreateContext(display_, config_, EGL_NO_CONTEXT,
+                              kEGLContextAttributesES3);
   if (context_ == EGL_NO_CONTEXT) {
-    auto count = 0;
-    auto result = eglChooseConfig(display_, kEGLConfigurationAttributes,
-                                  &config_, 1, &count);
-    if (result == EGL_FALSE || count == 0) {
-      FAIL("eglChooseConfig");
-    }
-    // Prefer OpenGL ES 3.0 so libmpv unlocks 16-bit float FBOs, high-precision
-    // scalers (lanczos/mitchell), dithering, debanding, and 10-bit textures.
     context_ = eglCreateContext(display_, config_, EGL_NO_CONTEXT,
-                                kEGLContextAttributesES3);
-    if (context_ == EGL_NO_CONTEXT) {
-      context_ = eglCreateContext(display_, config_, EGL_NO_CONTEXT,
-                                  kEGLContextAttributesES2);
-    }
-    if (context_ == EGL_NO_CONTEXT) {
-      FAIL("eglCreateContext");
-    }
+                                kEGLContextAttributesES2);
+  }
+  if (context_ == EGL_NO_CONTEXT) {
+    FAIL("eglCreateContext");
+  }
+  return true;
+}
+
+bool ANGLESurfaceManager::CreateEGLSurface(HANDLE shared_handle,
+                                           int32_t width,
+                                           int32_t height,
+                                           EGLSurface* out_surface) {
+  if (!EnsureEGLContext()) {
+    return false;
   }
   EGLint buffer_attributes[] = {
       EGL_WIDTH,          width,         EGL_HEIGHT,         height,
@@ -623,38 +573,24 @@ bool ANGLESurfaceManager::CreateAndBindEGLSurface(HANDLE internal_handle,
       EGL_NONE,
   };
   EGLSurface surface = eglCreatePbufferFromClientBuffer(
-      display_, EGL_D3D_TEXTURE_2D_SHARE_HANDLE_ANGLE, internal_handle,
-      config_, buffer_attributes);
+      display_, EGL_D3D_TEXTURE_2D_SHARE_HANDLE_ANGLE, shared_handle, config_,
+      buffer_attributes);
   if (surface == EGL_NO_SURFACE) {
     FAIL("eglCreatePbufferFromClientBuffer");
   }
-  if (eglMakeCurrent(display_, surface, surface, context_) == EGL_FALSE) {
-    eglDestroySurface(display_, surface);
-    FAIL("eglMakeCurrent");
-  }
-  GLuint tex_id = 0;
-  glGenTextures(1, &tex_id);
-  glBindTexture(GL_TEXTURE_2D, tex_id);
-  if (eglBindTexImage(display_, surface, EGL_BACK_BUFFER) == EGL_FALSE) {
-    glDeleteTextures(1, &tex_id);
-    eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-    eglDestroySurface(display_, surface);
-    FAIL("eglBindTexImage");
-  }
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   static bool logged_gl_version = false;
   if (!logged_gl_version) {
-    logged_gl_version = true;
-    const auto* gl_version =
-        reinterpret_cast<const char*>(glGetString(GL_VERSION));
-    if (gl_version != nullptr) {
-      std::cout << "media_kit: ANGLESurfaceManager: GL_VERSION: " << gl_version
-                << std::endl;
+    if (eglMakeCurrent(display_, surface, surface, context_) != EGL_FALSE) {
+      logged_gl_version = true;
+      const auto* gl_version =
+          reinterpret_cast<const char*>(glGetString(GL_VERSION));
+      if (gl_version != nullptr) {
+        std::cout << "media_kit: ANGLESurfaceManager: GL_VERSION: "
+                  << gl_version << std::endl;
+      }
+      eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     }
   }
-  eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
   *out_surface = surface;
-  *out_tex_id = tex_id;
   return true;
 }

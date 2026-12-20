@@ -18,6 +18,7 @@ import '../../core/components/media_row.dart';
 import '../../core/components/empty_state.dart';
 import '../../core/components/hover_builder.dart';
 import '../../core/components/page_header.dart';
+import '../../core/components/smooth_scroll_controller.dart';
 import '../../core/toast/app_toast.dart';
 import '../library_browse_constants.dart';
 import '../library_reload_coordinator.dart';
@@ -59,7 +60,9 @@ class _VideosViewState extends State<VideosView> {
   String _sortBy = 'addedAt';
   bool _ascending = false;
   late final MediaPager _pager;
-  final ScrollController _browseScrollController = ScrollController();
+  final SmoothScrollController _browseScrollController = SmoothScrollController(
+    debugLabel: 'VideosView',
+  );
   Object? _error;
   late final LibraryReloadCoordinator _reloadCoordinator;
 
@@ -608,6 +611,7 @@ class _VideosViewState extends State<VideosView> {
         final gutter = metrics.horizontalPadding;
         return GridView.builder(
           controller: _browseScrollController,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(560),
           clipBehavior: isReflowing ? Clip.none : Clip.hardEdge,
           addAutomaticKeepAlives: false,
           addRepaintBoundaries: true,
@@ -689,6 +693,7 @@ class _VideosViewState extends State<VideosView> {
 
         return CustomScrollView(
           controller: _browseScrollController,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(500),
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(gutter, AppSpace.md, gutter, 0),
@@ -1089,7 +1094,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
                 bytes,
                 fit: BoxFit.cover,
                 filterQuality: FilterQuality.low,
-                cacheWidth: 480,
+                cacheWidth: 320,
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => fallback(),
               );
@@ -1234,6 +1239,8 @@ class _VideoGridCardState extends State<_VideoGridCard> {
                             : handleTap,
                         onSecondaryTapDown: (details) =>
                             widget.onContextMenu(details.globalPosition),
+                        hoverColor: Colors.transparent,
+                        highlightColor: Colors.transparent,
                         borderRadius: BorderRadius.circular(AppRadii.artwork),
                         child: Container(
                           decoration: BoxDecoration(
@@ -1244,7 +1251,6 @@ class _VideoGridCardState extends State<_VideoGridCard> {
                               AppRadii.artwork,
                             ),
                           ),
-                          clipBehavior: Clip.antiAlias,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -1264,85 +1270,77 @@ class _VideoGridCardState extends State<_VideoGridCard> {
                                         : 1.02,
                                     duration: hoverDuration,
                                     curve: AppMotion.enter,
-                                    child: RepaintBoundary(
-                                      child: Container(
-                                        foregroundDecoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            AppRadii.artwork,
-                                          ),
-                                          border: Border.all(
-                                            color: isSelected
-                                                ? accent.withValues(alpha: 0.55)
-                                                : context.palette.borderStrong
-                                                      .withValues(alpha: 0.65),
-                                          ),
+                                    child: Container(
+                                      foregroundDecoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.artwork,
                                         ),
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            AppRadii.artwork,
-                                          ),
-                                          child: AspectRatio(
-                                            aspectRatio: 16 / 9,
-                                            child: Stack(
-                                              fit: StackFit.expand,
-                                              children: [
-                                                ?stageChild,
-                                                if (isMultiSelected)
-                                                  Positioned(
-                                                    top: 8,
-                                                    left: 8,
-                                                    child: Container(
-                                                      width: 22,
-                                                      height: 22,
-                                                      decoration: BoxDecoration(
-                                                        color: accent,
-                                                        shape: BoxShape.circle,
-                                                        boxShadow: const [
-                                                          BoxShadow(
-                                                            color:
-                                                                Colors.black38,
-                                                            blurRadius: 4,
-                                                          ),
-                                                        ],
-                                                      ),
-                                                      child: const Icon(
-                                                        Icons.check_rounded,
-                                                        size: 14,
-                                                        color: Colors.white,
-                                                      ),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? accent.withValues(alpha: 0.55)
+                                              : context.palette.borderStrong
+                                                    .withValues(alpha: 0.65),
+                                        ),
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.artwork,
+                                        ),
+                                        child: AspectRatio(
+                                          aspectRatio: 16 / 9,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              ?stageChild,
+                                              if (isMultiSelected)
+                                                Positioned(
+                                                  top: 8,
+                                                  left: 8,
+                                                  child: Container(
+                                                    width: 22,
+                                                    height: 22,
+                                                    decoration: BoxDecoration(
+                                                      color: accent,
+                                                      shape: BoxShape.circle,
+                                                      boxShadow: const [
+                                                        BoxShadow(
+                                                          color: Colors.black38,
+                                                          blurRadius: 4,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    child: const Icon(
+                                                      Icons.check_rounded,
+                                                      size: 14,
+                                                      color: Colors.white,
                                                     ),
                                                   ),
-                                                // Subtle play button overlay on hover or focus
-                                                if (showPlayOverlay)
-                                                  Center(
-                                                    child: IconButton.filled(
-                                                      onPressed: widget.onPlay,
-                                                      tooltip: 'Play video',
-                                                      style:
-                                                          IconButton.styleFrom(
-                                                            backgroundColor:
-                                                                Colors.black
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.65,
-                                                                    ),
-                                                            foregroundColor:
-                                                                accent,
-                                                            minimumSize:
-                                                                const Size(
-                                                                  40,
-                                                                  40,
-                                                                ),
+                                                ),
+                                              // Subtle play button overlay on hover or focus
+                                              if (showPlayOverlay)
+                                                Center(
+                                                  child: IconButton.filled(
+                                                    onPressed: widget.onPlay,
+                                                    tooltip: 'Play video',
+                                                    style: IconButton.styleFrom(
+                                                      backgroundColor: Colors
+                                                          .black
+                                                          .withValues(
+                                                            alpha: 0.65,
                                                           ),
-                                                      icon: const Icon(
-                                                        Icons
-                                                            .play_arrow_rounded,
-                                                        size: 22,
+                                                      foregroundColor: accent,
+                                                      minimumSize: const Size(
+                                                        40,
+                                                        40,
                                                       ),
                                                     ),
+                                                    icon: const Icon(
+                                                      Icons.play_arrow_rounded,
+                                                      size: 22,
+                                                    ),
                                                   ),
-                                              ],
-                                            ),
+                                                ),
+                                            ],
                                           ),
                                         ),
                                       ),
