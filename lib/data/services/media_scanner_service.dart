@@ -16,33 +16,38 @@ import 'media_probe_service.dart';
 
 typedef DiscoveredFilesCallback = Future<void> Function(List<String> paths);
 
-typedef UpdateMetadataCallback =
-    Future<void> Function(
-      String canonicalSource, {
-      required MediaKind kind,
-      required MediaMetadata metadata,
-      required int fileSize,
-      required DateTime modifiedAt,
-    });
+typedef UpdateMetadataCallback = Future<void> Function(
+  String canonicalSource, {
+  required MediaKind kind,
+  required MediaMetadata metadata,
+  required int fileSize,
+  required DateTime modifiedAt,
+});
 
-typedef BatchUpdateMetadataCallback =
-    Future<void> Function(List<MediaEnrichmentData> updates);
+typedef BatchUpdateMetadataCallback = Future<void> Function(
+  List<MediaEnrichmentData> updates,
+);
 
-typedef FolderAvailabilityCallback =
-    Future<void> Function(String folderPath, bool isAvailable);
+typedef FolderAvailabilityCallback = Future<void> Function(
+  String folderPath,
+  bool isAvailable,
+);
 
-typedef FolderScanCompletedCallback =
-    Future<void> Function(
-      String folderPath, {
-      required int fileCount,
-      required DateTime lastScannedAt,
-    });
+typedef FolderScanCompletedCallback = Future<void> Function(
+  String folderPath, {
+  required int fileCount,
+  required DateTime lastScannedAt,
+});
 
-typedef FileAvailabilityCallback =
-    Future<void> Function(String filePath, bool isAvailable);
+typedef FileAvailabilityCallback = Future<void> Function(
+  String filePath,
+  bool isAvailable,
+);
 
-typedef FolderReconciliationCallback =
-    Future<void> Function(String folderPath, List<String> discoveredPaths);
+typedef FolderReconciliationCallback = Future<void> Function(
+  String folderPath,
+  List<String> discoveredPaths,
+);
 
 typedef RegisteredFoldersProvider =
     Future<List<LibraryFolderRecord>> Function();
@@ -982,15 +987,13 @@ class MediaScannerService {
 
   void _drainWatcherEvents(String rootFolder) {
     if (_isDisposed || _watcherDrains.containsKey(rootFolder)) return;
-    final drain = _processDebouncedEvents(rootFolder).catchError((
-      Object error,
-      StackTrace stackTrace,
-    ) {
-      diagnosticDebug(
-        'MediaScannerService.watcher',
-        error: '$error\n$stackTrace',
-      );
-    });
+    final drain = _processDebouncedEvents(rootFolder)
+        .catchError((Object error, StackTrace stackTrace) {
+          diagnosticDebug(
+            'MediaScannerService.watcher',
+            error: '$error\n$stackTrace',
+          );
+        });
     _watcherDrains[rootFolder] = drain;
     unawaited(
       drain.whenComplete(() {

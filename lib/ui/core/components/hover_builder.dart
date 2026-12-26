@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Hover tracker that exposes a [ValueListenable] so descendants can rebuild
 /// a subtree without reconstructing the whole row.

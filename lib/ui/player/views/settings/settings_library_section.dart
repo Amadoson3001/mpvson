@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_theme.dart';
 import '../../../core/components/app_dialog.dart';
@@ -170,8 +170,7 @@ class _MediaLibrarySettingsSectionState
                 child: folders.isEmpty
                     ? const EmptyState(
                         title: 'No media folders added',
-                        message:
-                            'Add folders containing videos or music to build your local catalog.',
+                        message: 'Add folders containing videos or music to build your local catalog.',
                       )
                     : SmoothScrollBuilder(
                         debugLabel: 'LibraryFolders',
@@ -185,96 +184,101 @@ class _MediaLibrarySettingsSectionState
                           separatorBuilder: (context, index) =>
                               const SizedBox(height: 8),
                           itemBuilder: (context, index) {
-                          final folder = folders[index];
-                          return Material(
-                            color: theme.colorScheme.surfaceContainer,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.control,
-                              ),
-                              side: BorderSide(
-                                color: theme.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.6),
-                              ),
-                            ),
-                            child: ListTile(
-                              leading: Icon(
-                                folder.isAvailable
-                                    ? Icons.folder_rounded
-                                    : Icons.folder_off_rounded,
-                                color: folder.isAvailable
-                                    ? accent
-                                    : theme.colorScheme.error,
-                                size: 24,
-                              ),
-                              title: Tooltip(
-                                message: folder.displayPath,
-                                waitDuration: const Duration(milliseconds: 500),
-                                child: Text(
-                                  folder.displayPath,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                            final folder = folders[index];
+                            return Material(
+                              color: theme.colorScheme.surfaceContainer,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.control,
+                                ),
+                                side: BorderSide(
+                                  color: theme.colorScheme.outlineVariant
+                                      .withValues(alpha: 0.6),
                                 ),
                               ),
-                              subtitle: Row(
-                                children: [
-                                  Container(
-                                    width: 7,
-                                    height: 7,
-                                    decoration: BoxDecoration(
-                                      color: folder.isAvailable
-                                          ? context.palette.success
-                                          : context.palette.danger,
-                                      shape: BoxShape.circle,
+                              child: ListTile(
+                                leading: Icon(
+                                  folder.isAvailable
+                                      ? Icons.folder_rounded
+                                      : Icons.folder_off_rounded,
+                                  color: folder.isAvailable
+                                      ? accent
+                                      : theme.colorScheme.error,
+                                  size: 24,
+                                ),
+                                title: Tooltip(
+                                  message: folder.displayPath,
+                                  waitDuration: const Duration(
+                                    milliseconds: 500,
+                                  ),
+                                  child: Text(
+                                    folder.displayPath,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    folder.isAvailable
-                                        ? 'Available'
-                                        : 'Drive unavailable',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: folder.isAvailable
-                                          ? theme.colorScheme.onSurfaceVariant
-                                          : context.palette.danger,
+                                ),
+                                subtitle: Row(
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: folder.isAvailable
+                                            ? context.palette.success
+                                            : context.palette.danger,
+                                        shape: BoxShape.circle,
+                                      ),
                                     ),
-                                  ),
-                                  const Text(' · '),
-                                  Expanded(
-                                    child: Text(
-                                      '${folder.fileCount} indexed ${folder.fileCount == 1 ? 'file' : 'files'}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      folder.isAvailable
+                                          ? 'Available'
+                                          : 'Drive unavailable',
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                                            color: folder.isAvailable
+                                                ? theme
+                                                      .colorScheme
+                                                      .onSurfaceVariant
+                                                : context.palette.danger,
                                           ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                              trailing: IconButton(
-                                key: ValueKey('remove-folder-${folder.path}'),
-                                tooltip: 'Remove folder',
-                                icon: const Icon(
-                                  Icons.delete_outline_rounded,
-                                  size: 19,
+                                    const Text(' · '),
+                                    Expanded(
+                                      child: Text(
+                                        '${folder.fileCount} indexed ${folder.fileCount == 1 ? 'file' : 'files'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                onPressed: isReady
-                                    ? () => unawaited(
-                                        _removeFolder(context, folder),
-                                      )
-                                    : null,
+                                trailing: IconButton(
+                                  key: ValueKey('remove-folder-${folder.path}'),
+                                  tooltip: 'Remove folder',
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 19,
+                                  ),
+                                  onPressed: isReady
+                                      ? () => unawaited(
+                                          _removeFolder(context, folder),
+                                        )
+                                      : null,
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
-                    ),
               ),
             ],
           ),

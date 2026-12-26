@@ -45,6 +45,31 @@ class SessionLoadResult {
   final String? note;
 }
 
+/// Benchmarks start with default playback settings and never touch the
+/// regular queue, recent files, checkpoints or recovery copies.
+final class BenchmarkSessionRepository extends SessionRepository {
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<SessionLoadResult> loadDetailed() async => const SessionLoadResult();
+
+  @override
+  Future<SessionProgress?> loadProgress() async => null;
+
+  @override
+  Future<void> save(PlaybackSession session) async {}
+
+  @override
+  Future<void> saveScrubbed(PlaybackSession session) async {}
+
+  @override
+  Future<void> saveProgress(SessionProgress progress) async {}
+
+  @override
+  Future<void> scrubNetworkUrls() async {}
+}
+
 /// Reads and writes the stopped playback session in the OS support directory.
 class SessionRepository {
   SessionRepository({

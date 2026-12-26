@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Sizing shared by the bottom controls, without shrinking dialogs or menus.
 class PlayerControlStyle extends InheritedWidget {

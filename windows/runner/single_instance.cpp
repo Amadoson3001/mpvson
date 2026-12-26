@@ -71,7 +71,8 @@ std::vector<std::string> SingleInstance::ResolvePaths(
       }
     }
     // If it's a URL (http://, https://, rtsp://, file://, etc.), keep as-is
-    if (arg.find(L"://") != std::wstring::npos) {
+    if (arg.find(L"://") != std::wstring::npos ||
+        _wcsnicmp(arg.c_str(), L"file:/", 6) == 0) {
       resolved.push_back(Utf8FromUtf16(arg.c_str()));
       continue;
     }

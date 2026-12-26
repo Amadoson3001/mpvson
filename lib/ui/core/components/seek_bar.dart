@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../utils/format.dart';
 import '../../core/app_theme.dart';
 import '../../player/player_controller.dart';

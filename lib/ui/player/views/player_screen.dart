@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../data/repositories/app_preferences_repository.dart';
@@ -35,8 +35,10 @@ export 'player_top_bar.dart';
 export 'player_media_coordinator.dart'
     show MediaFilePicker, SubtitleFilePicker, UrlPrompt;
 
-typedef PlayerVideoBuilder =
-    Widget Function(BuildContext context, PlayerController controller);
+typedef PlayerVideoBuilder = Widget Function(
+  BuildContext context,
+  PlayerController controller,
+);
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({

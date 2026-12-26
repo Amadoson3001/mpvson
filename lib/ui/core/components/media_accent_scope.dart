@@ -1,6 +1,8 @@
 import 'dart:collection';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
+
 import '../../../app.dart' show AppPreferencesScope;
 import '../../player/player_controller.dart';
 import '../../../domain/models/media_entry.dart';
@@ -206,9 +208,9 @@ class _MediaAccentScopeState extends State<MediaAccentScope> {
                 sec[2] ~/ sec[0],
                 sec[3] ~/ sec[0],
               );
-              final secHsl = HSLColor.fromColor(
-                secColor,
-              ).withSaturation(0.75).withLightness(0.62);
+              final secHsl = HSLColor.fromColor(secColor)
+                  .withSaturation(0.75)
+                  .withLightness(0.62);
               vibrant = secHsl.toColor();
             } else {
               vibrant = HSLColor.fromColor(dominant)
@@ -218,9 +220,9 @@ class _MediaAccentScopeState extends State<MediaAccentScope> {
             }
 
             // Extract muted ambient tonal color
-            final darkHsl = HSLColor.fromColor(
-              original,
-            ).withSaturation(0.25).withLightness(0.20);
+            final darkHsl = HSLColor.fromColor(original)
+                .withSaturation(0.25)
+                .withLightness(0.20);
             muted = darkHsl.toColor();
           }
         }

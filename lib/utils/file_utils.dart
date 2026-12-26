@@ -8,8 +8,10 @@ import 'package:path/path.dart' as p;
 
 /// Runs an external process. Injectable so embedders and tests never launch a
 /// real file manager by accident; defaults to [Process.run].
-typedef ShowInFolderRunner =
-    Future<ProcessResult> Function(String executable, List<String> arguments);
+typedef ShowInFolderRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments,
+);
 
 /// Resolves the filesystem entity type at [path].
 typedef EntityTypeResolver = Future<FileSystemEntityType> Function(String path);

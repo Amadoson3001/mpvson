@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../core/app_theme.dart';
 import '../../../../data/repositories/app_preferences_repository.dart';
 import '../../../../domain/models/control_density.dart';
@@ -207,8 +208,7 @@ class AppearanceSettingsSection extends StatelessWidget {
                   controller.controlDensity == ControlDensity.compact;
               return SettingsCardGroup(
                 title: 'Player control size',
-                description:
-                    'Compact saves vertical space; Normal gives larger touch targets.',
+                description: 'Compact saves vertical space; Normal gives larger touch targets.',
                 trailing: SegmentedButton<ControlDensity>(
                   key: const ValueKey('control-density-selector'),
                   segments: const [

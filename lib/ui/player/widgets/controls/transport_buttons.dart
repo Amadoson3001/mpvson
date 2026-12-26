@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/core/app_motion.dart';
 import '../../../../ui/core/app_theme.dart';
@@ -226,9 +226,8 @@ class ControlToggleButton extends StatelessWidget {
           animationDuration: AppMotion.duration(context, AppMotion.quick),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             if (active) {
-              return Theme.of(
-                context,
-              ).colorScheme.primary.withValues(alpha: 0.18);
+              return Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.18);
             }
             if (states.contains(WidgetState.hovered)) {
               return Colors.white.withValues(alpha: 0.08);

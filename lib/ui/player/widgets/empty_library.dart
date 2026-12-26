@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/media_entry.dart';
 import '../../../utils/format.dart';
@@ -512,9 +512,8 @@ class _ErrorMessage extends StatelessWidget {
         Expanded(
           child: Text(
             message,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: context.palette.secondaryText,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: context.palette.secondaryText),
           ),
         ),
       ],

@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../../../data/repositories/media_library_repository.dart';
 import '../../../domain/models/library_models.dart';
 import '../../../domain/models/media_entry.dart';
@@ -352,8 +354,7 @@ class _VideosViewState extends State<VideosView> {
                     : queryFailed
                     ? EmptyState(
                         title: "Couldn't load videos",
-                        message:
-                            'The library could not be queried. Try again, or check that the library database is available.',
+                        message: 'The library could not be queried. Try again, or check that the library database is available.',
                         icon: Icons.error_outline_rounded,
                         actionLabel: 'Try again',
                         actionIcon: Icons.refresh_rounded,

@@ -51,7 +51,7 @@ ParsedCliArguments parseCliArguments(
       }
     }
 
-    if (trimmed.contains('://')) {
+    if (trimmed.contains('://') || trimmed.toLowerCase().startsWith('file:/')) {
       sources.add(trimmed);
       continue;
     }

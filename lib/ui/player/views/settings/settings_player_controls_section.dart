@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/app_preferences_repository.dart';
 import '../../../../domain/models/control_density.dart';
@@ -37,8 +37,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
             children: [
               SettingsCardGroup(
                 title: 'Live preview',
-                description:
-                    'Real-time visualization of how the player controls look over video content.',
+                description: 'Real-time visualization of how the player controls look over video content.',
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(14),
@@ -53,8 +52,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
               ),
               SettingsCardGroup(
                 title: 'Control bar style',
-                description:
-                    'Choose the visual presentation and framing of the playback strip.',
+                description: 'Choose the visual presentation and framing of the playback strip.',
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
@@ -152,8 +150,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
               ),
               SettingsCardGroup(
                 title: 'Backdrop & Glass effects',
-                description:
-                    'Fine-tune the opacity and blur effects applied behind the playback controls.',
+                description: 'Fine-tune the opacity and blur effects applied behind the playback controls.',
                 children: [
                   ModernSliderTile(
                     label: 'Backdrop opacity',
@@ -170,8 +167,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
                   SettingsSwitchTile(
                     icon: Icons.blur_on_rounded,
                     title: 'Frosted glass blur',
-                    subtitle:
-                        'Applies real-time backdrop blur behind the controls for modern glassmorphism.',
+                    subtitle: 'Applies real-time backdrop blur behind the controls for modern glassmorphism.',
                     value: prefs.enableBlur,
                     onChanged: (val) =>
                         _update(prefs.copyWith(enableBlur: val)),
@@ -180,8 +176,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
               ),
               SettingsCardGroup(
                 title: 'Timeline & Seekbar',
-                description:
-                    'Adjust the seekbar thickness and time display presentation.',
+                description: 'Adjust the seekbar thickness and time display presentation.',
                 trailing: SegmentedButton<SeekBarThickness>(
                   key: const ValueKey('seekbar-thickness-selector'),
                   segments: const [
@@ -223,8 +218,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
                   SettingsSwitchTile(
                     icon: Icons.timer_outlined,
                     title: 'Show remaining time',
-                    subtitle:
-                        'Display countdown duration (-MM:SS) instead of total video length.',
+                    subtitle: 'Display countdown duration (-MM:SS) instead of total video length.',
                     value: prefs.showRemainingTime,
                     onChanged: (val) =>
                         _update(prefs.copyWith(showRemainingTime: val)),
@@ -233,14 +227,12 @@ class PlayerControlsSettingsSection extends StatelessWidget {
               ),
               SettingsCardGroup(
                 title: 'Controls & Buttons layout',
-                description:
-                    'Toggle individual buttons and controls shown in the bottom bar.',
+                description: 'Toggle individual buttons and controls shown in the bottom bar.',
                 children: [
                   SettingsSwitchTile(
                     icon: Icons.stop_circle_outlined,
                     title: 'Stop button',
-                    subtitle:
-                        'Show dedicated stop playback button next to skip controls.',
+                    subtitle: 'Show dedicated stop playback button next to skip controls.',
                     value: prefs.showStopButton,
                     onChanged: (val) =>
                         _update(prefs.copyWith(showStopButton: val)),
@@ -248,8 +240,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
                   SettingsSwitchTile(
                     icon: Icons.shuffle_rounded,
                     title: 'Shuffle & repeat buttons',
-                    subtitle:
-                        'Show playlist shuffle and track repeat toggle buttons.',
+                    subtitle: 'Show playlist shuffle and track repeat toggle buttons.',
                     value: prefs.showShuffleRepeat,
                     onChanged: (val) =>
                         _update(prefs.copyWith(showShuffleRepeat: val)),
@@ -257,8 +248,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
                   SettingsSwitchTile(
                     icon: Icons.speed_rounded,
                     title: 'Playback speed menu',
-                    subtitle:
-                        'Show speed multiplier button (1×) for fast or slow motion playback.',
+                    subtitle: 'Show speed multiplier button (1×) for fast or slow motion playback.',
                     value: prefs.showSpeedButton,
                     onChanged: (val) =>
                         _update(prefs.copyWith(showSpeedButton: val)),
@@ -266,8 +256,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
                   SettingsSwitchTile(
                     icon: Icons.volume_up_rounded,
                     title: 'Inline volume slider',
-                    subtitle:
-                        'Show full horizontal volume slider instead of a compact icon popup.',
+                    subtitle: 'Show full horizontal volume slider instead of a compact icon popup.',
                     value: prefs.showVolumeSlider,
                     onChanged: (val) =>
                         _update(prefs.copyWith(showVolumeSlider: val)),
@@ -275,8 +264,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
                   SettingsSwitchTile(
                     icon: Icons.playlist_play_rounded,
                     title: 'Queue panel button',
-                    subtitle:
-                        'Show queue toggle button with active track badge counter.',
+                    subtitle: 'Show queue toggle button with active track badge counter.',
                     value: prefs.showQueueButton,
                     onChanged: (val) =>
                         _update(prefs.copyWith(showQueueButton: val)),
@@ -285,8 +273,7 @@ class PlayerControlsSettingsSection extends StatelessWidget {
               ),
               SettingsCardGroup(
                 title: 'Auto-hide behavior',
-                description:
-                    'How quickly the controls fade away after mouse movement stops.',
+                description: 'How quickly the controls fade away after mouse movement stops.',
                 trailing: SegmentedButton<double>(
                   key: const ValueKey('autohide-delay-selector'),
                   segments: const [

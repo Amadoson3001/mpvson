@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/app_preferences_repository.dart';
 import '../../../../data/services/desktop_integration_service.dart';
@@ -145,8 +145,7 @@ class _DesktopIntegrationSettingsSectionState
             ],
             SettingsCardGroup(
               title: 'Opening media files',
-              description:
-                  'Choose behavior when files are opened while video is playing.',
+              description: 'Choose behavior when files are opened while video is playing.',
               children: [
                 RadioGroup<OpenBehaviorPreference>(
                   groupValue: currentOpenBehavior,
@@ -202,8 +201,7 @@ class _DesktopIntegrationSettingsSectionState
                   key: const ValueKey('keep-awake-switch'),
                   icon: Icons.coffee_rounded,
                   title: 'Prevent computer sleep during playback',
-                  subtitle:
-                      'Inhibits screen savers and system standby while video is active.',
+                  subtitle: 'Inhibits screen savers and system standby while video is active.',
                   value: prefs.keepAwakeDuringPlayback,
                   onChanged: (val) =>
                       unawaited(widget.preferences.setKeepAwake(val)),
@@ -236,8 +234,7 @@ class _DesktopIntegrationSettingsSectionState
                   key: const ValueKey('trim-on-minimize-switch'),
                   icon: Icons.compress_rounded,
                   title: 'Trim video memory when minimized',
-                  subtitle:
-                      'Releases unused decoded frames and video surface memory in the background.',
+                  subtitle: 'Releases unused decoded frames and video surface memory in the background.',
                   value: graphics.trimOnMinimize,
                   onChanged: (val) => unawaited(
                     widget.preferences.setGraphicsSettings(
@@ -249,8 +246,7 @@ class _DesktopIntegrationSettingsSectionState
                   key: const ValueKey('limit-demuxer-cache-switch'),
                   icon: Icons.storage_rounded,
                   title: 'Limit demuxer cache size',
-                  subtitle:
-                      'Caps ahead/back stream buffering to keep memory usage predictable.',
+                  subtitle: 'Caps ahead/back stream buffering to keep memory usage predictable.',
                   value: graphics.limitDemuxerCache,
                   onChanged: (val) => unawaited(
                     widget.preferences.setGraphicsSettings(

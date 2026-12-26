@@ -221,9 +221,8 @@ final class GitHubAppRelease {
     for (final rawLine in LineSplitter.split(body)) {
       final line = rawLine.trim();
       if (line.isEmpty) continue;
-      final match = RegExp(
-        r'^([0-9a-fA-F]{64})\s+\*?([^\r\n]+)$',
-      ).firstMatch(line);
+      final match = RegExp(r'^([0-9a-fA-F]{64})\s+\*?([^\r\n]+)$')
+          .firstMatch(line);
       if (match == null) continue;
       final hash = match.group(1)!.toLowerCase();
       final name = match.group(2)!.trim();

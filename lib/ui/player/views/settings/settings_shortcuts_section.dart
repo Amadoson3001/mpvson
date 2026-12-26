@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/app_theme.dart';
@@ -78,8 +78,7 @@ class ShortcutsSettingsSection extends StatelessWidget {
             ),
             SettingsCardGroup(
               title: 'Keyboard hotkeys',
-              description:
-                  'Click any shortcut binding to capture a new key combination.',
+              description: 'Click any shortcut binding to capture a new key combination.',
               trailing: TextButton.icon(
                 key: const ValueKey('reset-hotkeys'),
                 onPressed: () => unawaited(preferences.resetHotkeys()),

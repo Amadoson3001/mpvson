@@ -270,19 +270,94 @@ class PureDartMediaParser {
   }
 
   static const List<int> _mpeg1L1Bitrates = [
-    0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0,
+    0,
+    32,
+    64,
+    96,
+    128,
+    160,
+    192,
+    224,
+    256,
+    288,
+    320,
+    352,
+    384,
+    416,
+    448,
+    0,
   ];
   static const List<int> _mpeg1L2Bitrates = [
-    0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0,
+    0,
+    32,
+    48,
+    56,
+    64,
+    80,
+    96,
+    112,
+    128,
+    160,
+    192,
+    224,
+    256,
+    320,
+    384,
+    0,
   ];
   static const List<int> _mpeg1L3Bitrates = [
-    0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
+    0,
+    32,
+    40,
+    48,
+    56,
+    64,
+    80,
+    96,
+    112,
+    128,
+    160,
+    192,
+    224,
+    256,
+    320,
+    0,
   ];
   static const List<int> _mpeg2L1Bitrates = [
-    0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0,
+    0,
+    32,
+    48,
+    56,
+    64,
+    80,
+    96,
+    112,
+    128,
+    144,
+    160,
+    176,
+    192,
+    224,
+    256,
+    0,
   ];
   static const List<int> _mpeg2L23Bitrates = [
-    0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
+    0,
+    8,
+    16,
+    24,
+    32,
+    40,
+    48,
+    56,
+    64,
+    80,
+    96,
+    112,
+    128,
+    144,
+    160,
+    0,
   ];
   static const List<int> _mpeg1SampleRates = [44100, 48000, 32000, 0];
   static const List<int> _mpeg2SampleRates = [22050, 24000, 16000, 0];
@@ -392,14 +467,13 @@ class PureDartMediaParser {
       Duration duration = Duration.zero;
       var bitrate = bitrateKbps * 1000;
       if (totalFrames != null && totalFrames > 0) {
-        final micros =
-            (totalFrames * samplesPerFrame * 1000000 / sampleRate).round();
+        final micros = (totalFrames * samplesPerFrame * 1000000 / sampleRate)
+            .round();
         duration = Duration(microseconds: micros);
         if (micros > 0) {
-          final byteCount =
-              (vbrBytes != null && vbrBytes > 0)
-                  ? vbrBytes
-                  : (fileLength - (audioOffset + i));
+          final byteCount = (vbrBytes != null && vbrBytes > 0)
+              ? vbrBytes
+              : (fileLength - (audioOffset + i));
           if (byteCount > 0) {
             bitrate = (byteCount * 8 * 1000000 / micros).round();
           }
@@ -1310,8 +1384,7 @@ class PureDartMediaParser {
                 ? (granule - opusPreSkip)
                 : granule;
             if (effectiveSamples > 0) {
-              final micros =
-                  (effectiveSamples * 1000000 / sampleRate).round();
+              final micros = (effectiveSamples * 1000000 / sampleRate).round();
               duration = Duration(microseconds: micros);
               if (bitrate == null && micros > 0) {
                 bitrate = (fileLength * 8 * 1000000 / micros).round();

@@ -1,5 +1,7 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
+
 import '../../../data/repositories/media_library_repository.dart';
 import '../../../domain/models/library_models.dart';
 import '../../../domain/models/media_entry.dart';
@@ -751,8 +753,7 @@ class _MusicViewState extends State<MusicView> {
 
   Widget _buildLoadErrorState() => EmptyState(
     title: "Couldn't load music",
-    message:
-        'The library could not be queried. Try again, or check that the library database is available.',
+    message: 'The library could not be queried. Try again, or check that the library database is available.',
     icon: Icons.error_outline_rounded,
     actionLabel: 'Try again',
     actionIcon: Icons.refresh_rounded,
@@ -772,8 +773,7 @@ class _MusicViewState extends State<MusicView> {
       case MusicSubtab.favorites:
         return const EmptyState(
           title: 'No favorite songs yet',
-          message:
-              'Click the heart icon on any song or track to add it to your favorites.',
+          message: 'Click the heart icon on any song or track to add it to your favorites.',
           icon: Icons.favorite_border_rounded,
         );
       case MusicSubtab.recentlyPlayed:
@@ -1341,9 +1341,9 @@ class _MusicViewState extends State<MusicView> {
                         children: [
                           FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: Theme.of(
-                                context,
-                              ).colorScheme.primary,
+                              backgroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .primary,
                               foregroundColor: context.palette.accentForeground,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 20,

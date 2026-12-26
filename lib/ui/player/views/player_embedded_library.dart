@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/app_preferences_repository.dart';
 import '../../../data/repositories/media_library_repository.dart';

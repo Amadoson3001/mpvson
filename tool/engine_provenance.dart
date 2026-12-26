@@ -386,9 +386,8 @@ bool _verifyRecordShape(Map<String, Object?> record, List<String> problems) {
     'runtimeVersion',
     section: 'engine',
   );
-  if (!RegExp(
-    r'^\d+\.\d+\.\d+(-dev\.\d+\+g[0-9a-f]+)?$',
-  ).hasMatch(runtimeVersion)) {
+  if (!RegExp(r'^\d+\.\d+\.\d+(-dev\.\d+\+g[0-9a-f]+)?$')
+      .hasMatch(runtimeVersion)) {
     problems.add(
       'engine.runtimeVersion must be the SemVer form the updater stores: "$runtimeVersion"',
     );

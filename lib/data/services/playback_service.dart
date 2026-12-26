@@ -425,9 +425,8 @@ class MediaKitPlaybackService
         }
       }),
     );
-    _state = _snapshotFrom(
-      _player.state,
-    ).copyWith(sourceStart: 0, clearNativeSource: true);
+    _state = _snapshotFrom(_player.state)
+        .copyWith(sourceStart: 0, clearNativeSource: true);
     _subscriptions.addAll(<StreamSubscription<Object?>>[
       _listen<bool>(
         _player.stream.playing,
@@ -1041,9 +1040,8 @@ class MediaKitPlaybackService
     final value = _resolveHwdec(_preferHardwareDecoding);
     try {
       await _propertyWriter('hwdec', value).timeout(const Duration(seconds: 2));
-      final actual = await _propertyReader(
-        'hwdec',
-      ).timeout(const Duration(seconds: 2));
+      final actual = await _propertyReader('hwdec')
+          .timeout(const Duration(seconds: 2));
       if (actual != null && _propertyMatches(actual, value)) {
         _confirmedPlaybackProperties['hwdec'] = value;
       } else {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/player_controls_preferences.dart';
 import '../../../core/app_motion.dart';

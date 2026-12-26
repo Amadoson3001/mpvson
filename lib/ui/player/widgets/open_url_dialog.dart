@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../domain/models/media_entry.dart';
@@ -133,9 +133,8 @@ class _OpenUrlDialogState extends State<OpenUrlDialog> {
     }
     final source = validation.source!;
     if (widget.allowEnqueue || widget.enqueueOnly) {
-      Navigator.of(
-        context,
-      ).pop<Object>(OpenUrlResult(url: source, enqueue: enqueue));
+      Navigator.of(context)
+          .pop<Object>(OpenUrlResult(url: source, enqueue: enqueue));
     } else {
       Navigator.of(context).pop<Object>(source);
     }

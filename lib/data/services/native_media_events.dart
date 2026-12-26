@@ -414,7 +414,10 @@ class MediaKitNativeMediaEvents implements NativeMediaEvents {
       if (_observedProperties.contains(name) == enabled) continue;
       try {
         if (enabled) {
-          await platform.observeProperty(name, (value) async => _handle(name, value));
+          await platform.observeProperty(
+            name,
+            (value) async => _handle(name, value),
+          );
           if (_disposed) {
             await platform.unobserveProperty(name);
             return;

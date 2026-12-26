@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -171,9 +171,8 @@ Future<void> _applyGpuLaunchPreference(GraphicsSettings settings) async {
   if (settings.preferredGpu == GpuPreferenceMode.automatic) {
     try {
       onAcPower =
-          await const MethodChannel(
-            'mpvson/power',
-          ).invokeMethod<bool>('isOnAcPower') ??
+          await const MethodChannel('mpvson/power')
+              .invokeMethod<bool>('isOnAcPower') ??
           true;
     } on Object {
       onAcPower = true;
@@ -285,12 +284,16 @@ Future<void> main(List<String> arguments) async {
   final updates = UpdateService(currentVersion: currentVersion);
   Object? controllerError;
   final diagnostics = FileDiagnosticLog();
+  final benchmarking =
+      Platform.environment['MPVSON_BENCH_LOG']?.trim().isNotEmpty ?? false;
   try {
     playback = PlaybackService(diagnostics: diagnostics);
     controller = PlayerController(
       playback: playback,
       thumbnails: MediaKitThumbnailService(diagnostics: diagnostics),
-      sessions: SessionRepository(),
+      sessions: benchmarking
+          ? BenchmarkSessionRepository()
+          : SessionRepository(),
       diagnostics: diagnostics,
     );
     controllerError = null;
@@ -367,8 +370,10 @@ Future<void> main(List<String> arguments) async {
     // library instead of blocking playback startup.
     String? libraryDatabasePath;
     try {
-      final supportDir = await getApplicationSupportDirectory();
-      libraryDatabasePath = p.join(supportDir.path, 'media_library.db');
+      if (!benchmarking) {
+        final supportDir = await getApplicationSupportDirectory();
+        libraryDatabasePath = p.join(supportDir.path, 'media_library.db');
+      }
     } on Object catch (error) {
       diagnostics.record('startup.library_path', error: error);
     }

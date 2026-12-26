@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../app_theme.dart';
 
 /// A standardized popup menu item featuring an icon, spacing, and an expanded label,
@@ -78,9 +79,8 @@ class AppPopupMenuItemContent extends StatelessWidget {
           const SizedBox(width: AppSpace.sm),
           Text(
             shortcut!,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: context.palette.secondaryText,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: context.palette.secondaryText),
           ),
         ],
         ?trailing,

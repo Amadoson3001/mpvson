@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Custom "projector room" palette: warm charcoal surfaces lit by lamp amber,
 /// with jade, sky, gold, and rose support tones.

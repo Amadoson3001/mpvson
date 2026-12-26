@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../app_theme.dart';
 
 /// Empty state widget for the library or specific empty views.
@@ -6,8 +7,7 @@ class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
     this.title = 'Your library is empty',
-    this.message =
-        'Add your media folders to browse and play your local music, albums, and video collection.',
+    this.message = 'Add your media folders to browse and play your local music, albums, and video collection.',
     this.actionLabel,
     this.onAction,
     this.actionIcon = Icons.add_rounded,

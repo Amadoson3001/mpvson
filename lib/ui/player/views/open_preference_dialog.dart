@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../data/repositories/app_preferences_repository.dart';
 import '../../core/app_theme.dart';
 import '../../core/components/app_dialog.dart';
@@ -51,9 +52,8 @@ class OpenPreferenceDialog extends StatelessWidget {
               ),
             ),
             onPressed: () {
-              Navigator.of(
-                context,
-              ).pop(OpenBehaviorPreference.keepPlayingAndEnqueue);
+              Navigator.of(context)
+                  .pop(OpenBehaviorPreference.keepPlayingAndEnqueue);
             },
             child: const Text(
               'Keep playing and add to queue',

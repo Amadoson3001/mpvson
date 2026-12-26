@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../data/services/playback_statistics.dart';
@@ -81,8 +81,7 @@ class _PlaybackInfoDialogState extends State<PlaybackInfoDialog> {
     } on Object {
       if (mounted && !silent) {
         setState(
-          () => _error =
-              'Playback information could not be read. Try refreshing after opening a video.',
+          () => _error = 'Playback information could not be read. Try refreshing after opening a video.',
         );
       }
     } finally {

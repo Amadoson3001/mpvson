@@ -6,8 +6,11 @@ import 'package:crypto/crypto.dart' as crypto;
 
 /// Progress callback reporting current fractional progress (0.0 to 1.0),
 /// received byte count, and expected total byte count if known.
-typedef DownloadProgressCallback =
-    void Function(double progress, int receivedBytes, int? totalBytes);
+typedef DownloadProgressCallback = void Function(
+  double progress,
+  int receivedBytes,
+  int? totalBytes,
+);
 
 /// Flusher callback used to handle backpressure on the sink (injectable for testing).
 typedef DownloadSinkFlusher = Future<void> Function(IOSink sink);

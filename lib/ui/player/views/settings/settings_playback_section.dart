@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../../../../data/repositories/app_preferences_repository.dart';
@@ -59,8 +59,7 @@ class PlaybackSettingsSection extends StatelessWidget {
                   key: const ValueKey('auto-play-next-video-toggle'),
                   icon: Icons.smart_display_rounded,
                   title: 'Auto-play next video',
-                  subtitle:
-                      'Automatically starts the next video when the current one finishes.',
+                  subtitle: 'Automatically starts the next video when the current one finishes.',
                   value: controller.autoPlayNextVideo,
                   onChanged: controller.setAutoPlayNextVideo,
                 ),
@@ -68,8 +67,7 @@ class PlaybackSettingsSection extends StatelessWidget {
                   key: const ValueKey('auto-play-next-audio-toggle'),
                   icon: Icons.queue_music_rounded,
                   title: 'Auto-play next audio',
-                  subtitle:
-                      'Automatically starts the next audio track when the current one finishes.',
+                  subtitle: 'Automatically starts the next audio track when the current one finishes.',
                   value: controller.autoPlayNextAudio,
                   onChanged: controller.setAutoPlayNextAudio,
                 ),
@@ -84,8 +82,7 @@ class PlaybackSettingsSection extends StatelessWidget {
                   key: const ValueKey('save-network-urls-toggle'),
                   icon: Icons.cloud_sync_outlined,
                   title: 'Save network URLs between sessions',
-                  subtitle:
-                      'Stores stream URLs with security tokens so network media stays in recent history.',
+                  subtitle: 'Stores stream URLs with security tokens so network media stays in recent history.',
                   value: controller.saveNetworkUrls,
                   onChanged: (val) =>
                       unawaited(controller.setSaveNetworkUrls(val)),
@@ -417,8 +414,7 @@ class _VideoAudioSettingsSectionState extends State<VideoAudioSettingsSection> {
               SettingsSwitchTile(
                 icon: Icons.memory_rounded,
                 title: 'Prefer hardware decoding',
-                subtitle:
-                    'Offloads video decoding to the dedicated GPU when compatible codecs are available.',
+                subtitle: 'Offloads video decoding to the dedicated GPU when compatible codecs are available.',
                 value: _draft.preferHardwareDecoding,
                 onChanged: (val) =>
                     _commit(_draft.copyWith(preferHardwareDecoding: val)),
@@ -426,8 +422,7 @@ class _VideoAudioSettingsSectionState extends State<VideoAudioSettingsSection> {
               SettingsSwitchTile(
                 icon: Icons.speed_rounded,
                 title: 'RAM preservation',
-                subtitle:
-                    'Limits network streaming buffer sizes to reduce memory footprint.',
+                subtitle: 'Limits network streaming buffer sizes to reduce memory footprint.',
                 value: _draft.ramPreservation,
                 onChanged: (val) =>
                     _commit(_draft.copyWith(ramPreservation: val)),
@@ -592,9 +587,8 @@ class _StreamingSettingsCardState extends State<_StreamingSettingsCard> {
         final resolved = YtDlpResolver.resolveDefaultExecutablePath(
           customPath: path,
         );
-        result = await YtDlpResolver(
-          executablePath: resolved,
-        ).checkAvailability();
+        result = await YtDlpResolver(executablePath: resolved)
+            .checkAvailability();
       }
     } catch (error) {
       result = YtDlpStatus(
@@ -713,8 +707,7 @@ class _StreamingSettingsCardState extends State<_StreamingSettingsCard> {
 
     return SettingsCardGroup(
       title: 'Streaming & yt-dlp',
-      description:
-          'Configure link resolution and default stream quality for web videos.',
+      description: 'Configure link resolution and default stream quality for web videos.',
       children: [
         if (desktopPrefs != null && widget.appPreferences != null)
           DropdownSettingTile<PreferredStreamQuality>(

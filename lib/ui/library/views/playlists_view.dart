@@ -1,8 +1,10 @@
 import 'dart:async';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../data/repositories/media_library_repository.dart';
 import '../../../domain/models/library_models.dart';
 import '../../../domain/models/media_catalog.dart';
@@ -585,8 +587,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
           : _error != null && playlists.isEmpty
           ? EmptyState(
               title: "Couldn't load playlists",
-              message:
-                  'The library could not be queried. Try again, or check that the library database is available.',
+              message: 'The library could not be queried. Try again, or check that the library database is available.',
               icon: Icons.error_outline_rounded,
               actionLabel: 'Try again',
               actionIcon: Icons.refresh_rounded,
@@ -923,8 +924,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                               child: EmptyState(
                                 icon: Icons.queue_music_rounded,
                                 title: 'This playlist is empty',
-                                message:
-                                    'Add audio or video files from your computer or library, or drop files here.',
+                                message: 'Add audio or video files from your computer or library, or drop files here.',
                                 actionLabel: 'Add files',
                                 onAction: () => _pickAndAddFiles(pl),
                               ),

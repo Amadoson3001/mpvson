@@ -273,8 +273,7 @@ class StreamingCoordinator {
       _currentState.copyWith(
         stage: StreamStage.failed,
         clearStageMessage: true,
-        error:
-            'Access denied. The link may require authentication or have expired.',
+        error: 'Access denied. The link may require authentication or have expired.',
       ),
     );
   }
@@ -466,9 +465,8 @@ class StreamingCoordinator {
 
       if (candidateRenditions.isEmpty &&
           (isHlsOrDash ||
-              !RegExp(
-                r'\.(mp4|mkv|webm|mp3|m4a|aac|flac|wav|ogg)(?:[?#]|$)',
-              ).hasMatch(lowerPlayable))) {
+              !RegExp(r'\.(mp4|mkv|webm|mp3|m4a|aac|flac|wav|ogg)(?:[?#]|$)')
+                  .hasMatch(lowerPlayable))) {
         if (cancelToken.isCancelled || attemptId != _attemptCounter) {
           return null;
         }
@@ -1009,7 +1007,8 @@ class StreamingCoordinator {
     // Most reports are steady-state. Check eligibility before allocating
     // and sorting the rendition list on the playback thread.
     final needsDownshift = _needsDownshift;
-    final canUpshift = _healthyBufferStart != null &&
+    final canUpshift =
+        _healthyBufferStart != null &&
         now.difference(_healthyBufferStart!) >= const Duration(seconds: 30);
     if ((!needsDownshift && !canUpshift) ||
         _currentState.activeRendition == null ||

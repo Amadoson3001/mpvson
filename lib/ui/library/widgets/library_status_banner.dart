@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../data/repositories/media_library_repository.dart';
 import '../../../domain/models/library_models.dart';
 import '../../core/app_theme.dart';
@@ -335,9 +336,8 @@ class LibraryStatusBanner extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadii.control),
                 ),
                 visualDensity: VisualDensity.compact,
-                textStyle: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                textStyle: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
           ],

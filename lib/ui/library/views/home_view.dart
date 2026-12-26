@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../../../app.dart' show AppPreferencesScope;
 import '../../../data/repositories/app_preferences_repository.dart';
 import '../../../domain/models/player_hotkeys.dart';
@@ -235,334 +236,350 @@ class _HomeViewState extends State<HomeView> {
         RepaintBoundary(
           child: LayoutBuilder(
             builder: (context, constraints) {
-          const gap = 18.0;
-          final compact = constraints.maxWidth < AppLayout.compactBreakpoint;
-          final inlineSearch =
-              !compact &&
-              (widget.recent.isEmpty || constraints.maxWidth >= 860);
-          final inset = PageHeader.gutterFor(constraints.maxWidth);
-          final gridWidth = (constraints.maxWidth - inset * 2).clamp(
-            0.0,
-            double.infinity,
-          );
-          final basisWidth =
-              ShellWidthMotionScope.maybeOf(context)?.columnBasisWidth ??
-              constraints.maxWidth;
-          final basisInset = PageHeader.gutterFor(basisWidth);
-          final basisGridWidth = (basisWidth - basisInset * 2).clamp(
-            0.0,
-            double.infinity,
-          );
-          final columns = ((basisGridWidth + gap) / AppLayout.videoGridMinWidth)
-              .ceil()
-              .clamp(1, 8);
-          final tileWidth = (gridWidth - (columns - 1) * gap) / columns;
-          final textHeight = MediaQuery.textScalerOf(context).scale(13) * 4.0;
+              const gap = 18.0;
+              final compact =
+                  constraints.maxWidth < AppLayout.compactBreakpoint;
+              final inlineSearch =
+                  !compact &&
+                  (widget.recent.isEmpty || constraints.maxWidth >= 860);
+              final inset = PageHeader.gutterFor(constraints.maxWidth);
+              final gridWidth = (constraints.maxWidth - inset * 2).clamp(
+                0.0,
+                double.infinity,
+              );
+              final basisWidth =
+                  ShellWidthMotionScope.maybeOf(context)?.columnBasisWidth ??
+                  constraints.maxWidth;
+              final basisInset = PageHeader.gutterFor(basisWidth);
+              final basisGridWidth = (basisWidth - basisInset * 2).clamp(
+                0.0,
+                double.infinity,
+              );
+              final columns =
+                  ((basisGridWidth + gap) / AppLayout.videoGridMinWidth)
+                      .ceil()
+                      .clamp(1, 8);
+              final tileWidth = (gridWidth - (columns - 1) * gap) / columns;
+              final textHeight =
+                  MediaQuery.textScalerOf(context).scale(13) * 4.0;
 
-          final openButtons = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FilledButton.icon(
-                onPressed: widget.onOpenFiles,
-                icon: const Icon(Icons.file_open_rounded, size: 16),
-                label: const Text('Open file'),
-              ),
-              const SizedBox(width: AppSpace.xs),
-              OutlinedButton.icon(
-                onPressed: widget.onOpenUrl,
-                icon: const Icon(Icons.link_rounded, size: 16),
-                label: const Text('Open URL'),
-              ),
-            ],
-          );
-
-          final searchField = _HomeSearchField(
-            controller: searchController,
-            focusNode: searchFocus,
-          );
-
-          final headerRow = Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (hasDrawer) ...[
-                PlayerIconButton(
-                  icon: const Icon(Icons.menu_rounded),
-                  tooltip: 'Open navigation',
-                  color: palette.primaryText,
-                  onPressed: () => Scaffold.of(context).openDrawer(),
-                ),
-                const SizedBox(width: AppSpace.xs),
-              ],
-              if (inlineSearch) ...[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Home',
-                    style: palette.pageTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              final openButtons = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.icon(
+                    onPressed: widget.onOpenFiles,
+                    icon: const Icon(Icons.file_open_rounded, size: 16),
+                    label: const Text('Open file'),
                   ),
-                ),
-                const SizedBox(width: AppSpace.md),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 320),
-                      child: searchField,
+                  const SizedBox(width: AppSpace.xs),
+                  OutlinedButton.icon(
+                    onPressed: widget.onOpenUrl,
+                    icon: const Icon(Icons.link_rounded, size: 16),
+                    label: const Text('Open URL'),
+                  ),
+                ],
+              );
+
+              final searchField = _HomeSearchField(
+                controller: searchController,
+                focusNode: searchFocus,
+              );
+
+              final headerRow = Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (hasDrawer) ...[
+                    PlayerIconButton(
+                      icon: const Icon(Icons.menu_rounded),
+                      tooltip: 'Open navigation',
+                      color: palette.primaryText,
+                      onPressed: () => Scaffold.of(context).openDrawer(),
                     ),
-                  ),
-                ),
-              ] else
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      'Home',
-                      style: palette.pageTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(width: AppSpace.xs),
+                  ],
+                  if (inlineSearch) ...[
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Home',
+                        style: palette.pageTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ),
-              if (widget.recent.isNotEmpty) ...[
-                const SizedBox(width: AppSpace.sm),
-                if (!compact)
-                  openButtons
-                else
-                  Flexible(
-                    flex: 0,
-                    child: Wrap(
-                      spacing: AppSpace.xs,
-                      runSpacing: AppSpace.xs,
-                      alignment: WrapAlignment.end,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: widget.onOpenFiles,
-                          icon: const Icon(Icons.file_open_rounded, size: 16),
-                          label: const Text('Open'),
-                        ),
-                        IconButton.outlined(
-                          onPressed: widget.onOpenUrl,
-                          tooltip: 'Open URL',
-                          icon: const Icon(Icons.link_rounded, size: 18),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ],
-          );
-
-          return CustomScrollView(
-            controller: _scrollController,
-            scrollCacheExtent: const ScrollCacheExtent.pixels(560),
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  inset,
-                  AppSpace.md,
-                  inset,
-                  displayedRecent.isEmpty && !isSearching
-                      ? AppSpace.lg
-                      : AppSpace.md,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      headerRow,
-                      if (!inlineSearch) ...[
-                        const SizedBox(height: AppSpace.sm),
-                        searchField,
-                      ],
-                      if (widget.isDragging && widget.recent.isNotEmpty) ...[
-                        const SizedBox(height: AppSpace.sm),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpace.md,
-                            vertical: AppSpace.sm,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Color.alphaBlend(
-                              primary.withValues(alpha: 0.12),
-                              palette.card,
-                            ),
-                            borderRadius: BorderRadius.circular(
-                              AppRadii.control,
-                            ),
-                            border: Border.all(color: primary, width: 1.5),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.file_download_rounded,
-                                size: 20,
-                                color: primary,
-                              ),
-                              const SizedBox(width: AppSpace.sm),
-                              Text(
-                                'Release to play media',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      if (displayedRecent.isNotEmpty) ...[
-                        const SizedBox(height: AppSpace.lg),
-                        _RecentSectionHeader(
-                          recentCount: displayedRecent.length,
-                          showClearAll: !isSearching,
-                          onClearRecent: () {
-                            _homeSelectedRecentIds.value = <String>{};
-                            if (widget.onClearRecent != null) {
-                              widget.onClearRecent!();
-                              return;
-                            }
-                            final cleared = widget.controller.clearRecent();
-                            if (cleared.isNotEmpty && context.mounted) {
-                              AppToast.show(
-                                context,
-                                'Recently played cleared',
-                                actionLabel: 'Undo',
-                                onAction: () => widget.controller
-                                    .restoreRecentList(cleared),
-                              );
-                            }
-                          },
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              if (emptyHome)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: inset),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 680),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _DropZoneCard(
-                              isDragging: widget.isDragging,
-                              onOpenFiles: widget.onOpenFiles,
-                              onOpenUrl: widget.onOpenUrl,
-                            ),
-                            const _HomeEmptyGuide(),
-                          ],
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          child: searchField,
                         ),
                       ),
                     ),
-                  ),
-                ),
-              if (displayedRecent.isNotEmpty)
-                _RecentSliverGrid(
-                  recent: displayedRecent,
-                  columns: columns,
-                  gap: gap,
-                  inset: inset,
-                  tileWidth: tileWidth,
-                  textHeight: textHeight,
-                  controller: widget.controller,
-                  repository: widget.repository,
-                  onOpenRecent: widget.onOpenRecent,
-                  onRemoveRecent: widget.onRemoveRecent,
-                ),
-              if (isSearching && _libraryMatches.isNotEmpty) ...[
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    inset,
-                    AppSpace.sm,
-                    inset,
-                    AppSpace.sm,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          'Library matches',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                  ] else
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          'Home',
+                          style: palette.pageTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(width: AppSpace.sm),
-                        Text(
-                          '${_libraryMatches.length} ${_libraryMatches.length == 1 ? 'item' : 'items'}',
-                          style: palette.metadata,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(inset, 0, inset, AppSpace.xl),
-                  sliver: SliverList.builder(
-                    itemCount: _libraryMatches.length,
-                    itemBuilder: (context, index) {
-                      final item = _libraryMatches[index];
-                      return _HomeLibraryMatchRow(
-                        item: item,
-                        repository: widget.repository,
-                        onOpen: () {
-                          if (widget.onOpenLibraryItem != null) {
-                            widget.onOpenLibraryItem!(item);
-                          } else {
-                            unawaited(widget.controller.openPaths([item.path]));
-                          }
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-              if (isSearching &&
-                  displayedRecent.isEmpty &&
-                  _libraryMatches.isEmpty &&
-                  !_searchingLibrary)
-                SliverPadding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: inset,
-                    vertical: AppSpace.xl,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.search_off_rounded,
-                            size: 32,
-                            color: palette.muted,
-                          ),
-                          const SizedBox(height: AppSpace.sm),
-                          Text(
-                            'No matches for “$trimmedQuery”',
-                            style: palette.rowPrimary.copyWith(
-                              fontWeight: FontWeight.w600,
+                  if (widget.recent.isNotEmpty) ...[
+                    const SizedBox(width: AppSpace.sm),
+                    if (!compact)
+                      openButtons
+                    else
+                      Flexible(
+                        flex: 0,
+                        child: Wrap(
+                          spacing: AppSpace.xs,
+                          runSpacing: AppSpace.xs,
+                          alignment: WrapAlignment.end,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: widget.onOpenFiles,
+                              icon: const Icon(
+                                Icons.file_open_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('Open'),
                             ),
-                          ),
-                          const SizedBox(height: AppSpace.xs),
-                          TextButton(
-                            onPressed: _clearSearch,
-                            child: const Text('Clear search'),
-                          ),
+                            IconButton.outlined(
+                              onPressed: widget.onOpenUrl,
+                              tooltip: 'Open URL',
+                              icon: const Icon(Icons.link_rounded, size: 18),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              );
+
+              return CustomScrollView(
+                controller: _scrollController,
+                scrollCacheExtent: const ScrollCacheExtent.pixels(560),
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      inset,
+                      AppSpace.md,
+                      inset,
+                      displayedRecent.isEmpty && !isSearching
+                          ? AppSpace.lg
+                          : AppSpace.md,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          headerRow,
+                          if (!inlineSearch) ...[
+                            const SizedBox(height: AppSpace.sm),
+                            searchField,
+                          ],
+                          if (widget.isDragging &&
+                              widget.recent.isNotEmpty) ...[
+                            const SizedBox(height: AppSpace.sm),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.md,
+                                vertical: AppSpace.sm,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Color.alphaBlend(
+                                  primary.withValues(alpha: 0.12),
+                                  palette.card,
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.control,
+                                ),
+                                border: Border.all(color: primary, width: 1.5),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.file_download_rounded,
+                                    size: 20,
+                                    color: primary,
+                                  ),
+                                  const SizedBox(width: AppSpace.sm),
+                                  Text(
+                                    'Release to play media',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (displayedRecent.isNotEmpty) ...[
+                            const SizedBox(height: AppSpace.lg),
+                            _RecentSectionHeader(
+                              recentCount: displayedRecent.length,
+                              showClearAll: !isSearching,
+                              onClearRecent: () {
+                                _homeSelectedRecentIds.value = <String>{};
+                                if (widget.onClearRecent != null) {
+                                  widget.onClearRecent!();
+                                  return;
+                                }
+                                final cleared = widget.controller.clearRecent();
+                                if (cleared.isNotEmpty && context.mounted) {
+                                  AppToast.show(
+                                    context,
+                                    'Recently played cleared',
+                                    actionLabel: 'Undo',
+                                    onAction: () => widget.controller
+                                        .restoreRecentList(cleared),
+                                  );
+                                }
+                              },
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ),
-                ),
-            ],
-          );
-        },
-      ),
+                  if (emptyHome)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: inset),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 680),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _DropZoneCard(
+                                  isDragging: widget.isDragging,
+                                  onOpenFiles: widget.onOpenFiles,
+                                  onOpenUrl: widget.onOpenUrl,
+                                ),
+                                const _HomeEmptyGuide(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (displayedRecent.isNotEmpty)
+                    _RecentSliverGrid(
+                      recent: displayedRecent,
+                      columns: columns,
+                      gap: gap,
+                      inset: inset,
+                      tileWidth: tileWidth,
+                      textHeight: textHeight,
+                      controller: widget.controller,
+                      repository: widget.repository,
+                      onOpenRecent: widget.onOpenRecent,
+                      onRemoveRecent: widget.onRemoveRecent,
+                    ),
+                  if (isSearching && _libraryMatches.isNotEmpty) ...[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        inset,
+                        AppSpace.sm,
+                        inset,
+                        AppSpace.sm,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              'Library matches',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(width: AppSpace.sm),
+                            Text(
+                              '${_libraryMatches.length} ${_libraryMatches.length == 1 ? 'item' : 'items'}',
+                              style: palette.metadata,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        inset,
+                        0,
+                        inset,
+                        AppSpace.xl,
+                      ),
+                      sliver: SliverList.builder(
+                        itemCount: _libraryMatches.length,
+                        itemBuilder: (context, index) {
+                          final item = _libraryMatches[index];
+                          return _HomeLibraryMatchRow(
+                            item: item,
+                            repository: widget.repository,
+                            onOpen: () {
+                              if (widget.onOpenLibraryItem != null) {
+                                widget.onOpenLibraryItem!(item);
+                              } else {
+                                unawaited(
+                                  widget.controller.openPaths([item.path]),
+                                );
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                  if (isSearching &&
+                      displayedRecent.isEmpty &&
+                      _libraryMatches.isEmpty &&
+                      !_searchingLibrary)
+                    SliverPadding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: inset,
+                        vertical: AppSpace.xl,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.search_off_rounded,
+                                size: 32,
+                                color: palette.muted,
+                              ),
+                              const SizedBox(height: AppSpace.sm),
+                              Text(
+                                'No matches for “$trimmedQuery”',
+                                style: palette.rowPrimary.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpace.xs),
+                              TextButton(
+                                onPressed: _clearSearch,
+                                child: const Text('Clear search'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
@@ -599,9 +616,8 @@ class _RecentSectionHeader extends StatelessWidget {
                 'Recently played',
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
             const SizedBox(width: AppSpace.sm),

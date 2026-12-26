@@ -845,10 +845,8 @@ class YtDlpResolver {
 
     try {
       final exitCode = await process.exitCode;
-      await Future.wait([
-        stdoutCompleter.future,
-        stderrCompleter.future,
-      ]).catchError((_) => <void>[]);
+      await Future.wait([stdoutCompleter.future, stderrCompleter.future])
+          .catchError((_) => <void>[]);
 
       if (isCancelled || (cancelToken?.isCancelled ?? false)) {
         throw const YtDlpCancelledException('Resolution cancelled by caller');

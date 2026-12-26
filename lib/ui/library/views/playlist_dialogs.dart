@@ -200,9 +200,7 @@ class _AddFromLibraryDialogState extends State<_AddFromLibraryDialog> {
                   : _pager.items.isEmpty
                   ? Center(
                       child: Text(
-                        _activeSearch.isNotEmpty
-                            ? 'No matching tracks found.'
-                            : 'All library tracks are already in this playlist.',
+                        _activeSearch.isNotEmpty ? 'No matching tracks found.' : 'All library tracks are already in this playlist.',
                         style: context.palette.metadata,
                       ),
                     )

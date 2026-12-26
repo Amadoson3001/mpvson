@@ -33,10 +33,8 @@ extension UpscalingMethodLabel on UpscalingMethod {
   String get description => switch (this) {
     UpscalingMethod.auto =>
       'Chooses the best shader for your GPU and video scale.',
-    UpscalingMethod.fast =>
-      'Lowest GPU usage for maximum responsiveness.',
-    UpscalingMethod.balanced =>
-      'Balanced AI scaling with low latency.',
+    UpscalingMethod.fast => 'Lowest GPU usage for maximum responsiveness.',
+    UpscalingMethod.balanced => 'Balanced AI scaling with low latency.',
     UpscalingMethod.detail =>
       'Strongest AI restoration and detail on discrete GPUs.',
   };
@@ -58,10 +56,7 @@ enum UpscalingCapability { unsupported, light, enhanced }
 /// Whether smart upscaling can run under the current hardware & preset state.
 @immutable
 class UpscalingAvailability {
-  const UpscalingAvailability({
-    required this.capability,
-    this.disabledReason,
-  });
+  const UpscalingAvailability({required this.capability, this.disabledReason});
 
   final UpscalingCapability capability;
   final String? disabledReason;
@@ -286,10 +281,7 @@ class UpscalingDecision {
   final bool steppedDown;
   final bool pausedForPerformance;
 
-  String statusSummary(
-    UpscalingMode mode,
-    UpscalingAvailability availability,
-  ) {
+  String statusSummary(UpscalingMode mode, UpscalingAvailability availability) {
     if (!availability.isSupported) {
       return availability.disabledReason ?? 'Unavailable on this GPU';
     }
@@ -303,7 +295,8 @@ class UpscalingDecision {
     if (bypassed) {
       return '${prefix}Native resolution, bypassed';
     }
-    final contentLabel = (effectiveContent ?? UpscalingContentKind.movies).label;
+    final contentLabel =
+        (effectiveContent ?? UpscalingContentKind.movies).label;
     final methodLabel = switch (effectiveMethod) {
       UpscalingMethod.fast => 'Fast FSR',
       UpscalingMethod.balanced => 'Balanced AI',

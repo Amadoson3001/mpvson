@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/components/player_slider_theme.dart';
@@ -196,9 +196,9 @@ class _AudioVolumeControlState extends State<AudioVolumeControl> {
                       data: PlayerSliderTheme.volume(
                         context,
                         compact: widget.compact,
-                        inactiveColor: Theme.of(
-                          context,
-                        ).colorScheme.outlineVariant,
+                        inactiveColor: Theme.of(context)
+                            .colorScheme
+                            .outlineVariant,
                         thumbColor: Theme.of(context).colorScheme.primary,
                       ),
                       child: Slider(

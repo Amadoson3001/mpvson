@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../data/services/engine_path_resolver.dart';
@@ -758,9 +758,8 @@ class _EngineTrack extends StatelessWidget {
                   : 'Engine version $cleanVersion';
               return Text(
                 '$versionLabel is available for download and staging.',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(height: 1.4),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(height: 1.4),
               );
             },
           ),
@@ -1305,9 +1304,8 @@ class _TrackNotice extends StatelessWidget {
       Expanded(
         child: Text(
           text,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(height: 1.4, fontSize: 12),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(height: 1.4, fontSize: 12),
         ),
       ),
     ],

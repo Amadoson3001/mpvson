@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
+
 import '../../../data/repositories/media_library_repository.dart';
 import '../../../domain/models/library_models.dart';
 import '../../../domain/models/media_entry.dart';
@@ -289,9 +291,8 @@ class _NowPlayingViewState extends State<NowPlayingView> {
               Positioned.fill(
                 child: ColoredBox(
                   color: Color.alphaBlend(
-                    Theme.of(
-                      context,
-                    ).colorScheme.primary.withValues(alpha: 0.1),
+                    Theme.of(context).colorScheme.primary
+                        .withValues(alpha: 0.1),
                     context.palette.background,
                   ).withValues(alpha: 0.82),
                 ),
@@ -304,14 +305,14 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                         center: const Alignment(0, -0.25),
                         radius: 0.85,
                         colors: [
-                          (Theme.of(
-                                    context,
-                                  ).extension<MediaAccentPalette>()?.vibrant ??
+                          (Theme.of(context)
+                                      .extension<MediaAccentPalette>()
+                                      ?.vibrant ??
                                   Theme.of(context).colorScheme.primary)
                               .withValues(alpha: 0.16),
-                          (Theme.of(
-                                    context,
-                                  ).extension<MediaAccentPalette>()?.muted ??
+                          (Theme.of(context)
+                                      .extension<MediaAccentPalette>()
+                                      ?.muted ??
                                   context.palette.background)
                               .withValues(alpha: 0.04),
                           Colors.transparent,
@@ -448,9 +449,9 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                                         color:
                                             (_currentMediaRecord?.isFavorite ??
                                                 false)
-                                            ? Theme.of(
-                                                context,
-                                              ).colorScheme.primary
+                                            ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primary
                                             : context.palette.primaryText
                                                   .withValues(alpha: 0.6),
                                       ),

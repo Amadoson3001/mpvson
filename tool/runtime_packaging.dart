@@ -381,9 +381,9 @@ Map<String, Object?> verifyWindowsReleaseArchive(File zipFile) {
 
     if (base.endsWith('.dll') || base.endsWith('.exe')) {
       final bytes = file.content as List<int>;
-      final debugs = getPeImportedDllsFromBytes(
-        bytes,
-      ).where((d) => debugCrtDllNames.contains(d.toLowerCase())).toList();
+      final debugs = getPeImportedDllsFromBytes(bytes)
+          .where((d) => debugCrtDllNames.contains(d.toLowerCase()))
+          .toList();
       if (debugs.isNotEmpty) {
         problems.add('${file.name} links debug CRT (${debugs.join(', ')})');
       }

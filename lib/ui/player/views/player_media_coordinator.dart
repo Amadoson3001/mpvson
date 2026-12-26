@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -30,8 +30,10 @@ import 'settings/settings_dialog.dart';
 typedef MediaFilePicker = Future<List<String>> Function();
 typedef SubtitleFilePicker = Future<String?> Function();
 typedef UrlPrompt = Future<String?> Function(BuildContext context);
-typedef ScreenshotWriter =
-    Future<String?> Function(Uint8List bytes, String suggestedName);
+typedef ScreenshotWriter = Future<String?> Function(
+  Uint8List bytes,
+  String suggestedName,
+);
 
 class PlayerMediaCoordinator {
   PlayerMediaCoordinator({
@@ -176,8 +178,7 @@ class PlayerMediaCoordinator {
       );
       if (result.status == OpenStatus.rejected) {
         showMessage(
-          result.message ??
-              'Could not open the selected media. Check the source and try again.',
+          result.message ?? 'Could not open the selected media. Check the source and try again.',
         );
       } else if (result.rejectedCount > 0) {
         showMessage(

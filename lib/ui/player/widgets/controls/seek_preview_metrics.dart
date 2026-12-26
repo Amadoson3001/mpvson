@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Sizes used by the hover bubble and the seek bar that positions it.
 abstract final class SeekPreviewMetrics {

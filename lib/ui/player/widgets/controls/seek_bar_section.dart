@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/media_thumbnail.dart';
 import '../../../../domain/models/playback_chapter.dart';
@@ -514,9 +514,8 @@ class SharedSeekBarState extends State<SharedSeekBar>
                           key: const ValueKey('seek-chapter-ticks'),
                           painter: ChapterTickPainter(
                             fractions: chapterFractions,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.62),
+                            color: Theme.of(context).colorScheme.onSurface
+                                .withValues(alpha: 0.62),
                             textDirection: Directionality.of(context),
                           ),
                         ),

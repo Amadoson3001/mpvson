@@ -295,9 +295,8 @@ class EngineInstallationRepository {
       final root = p.normalize(
         p.absolute((await _resolveEnginesDirectory()).path),
       );
-      await File(
-        p.join(root, bootLeaseOwnerFileName),
-      ).writeAsString(jsonEncode({'pid': pid, 'token': token}), flush: true);
+      await File(p.join(root, bootLeaseOwnerFileName))
+          .writeAsString(jsonEncode({'pid': pid, 'token': token}), flush: true);
     } on Object {
       // Adopting a boot attempt after an in-process restart is a convenience;
       // a failed owner record must not fail the boot itself.
@@ -1249,17 +1248,16 @@ class EngineInstallationRepository {
     await directory.create();
     RandomAccessFile? leaseHandle;
     try {
-      await File(
-        p.join(directory.path, stageOwnershipMarkerFileName),
-      ).writeAsString(
-        jsonEncode({
-          'owner': stageOwnershipMarkerOwner,
-          'attemptId': id,
-          'version': version,
-          'createdAt': DateTime.now().toUtc().toIso8601String(),
-        }),
-        flush: true,
-      );
+      await File(p.join(directory.path, stageOwnershipMarkerFileName))
+          .writeAsString(
+            jsonEncode({
+              'owner': stageOwnershipMarkerOwner,
+              'attemptId': id,
+              'version': version,
+              'createdAt': DateTime.now().toUtc().toIso8601String(),
+            }),
+            flush: true,
+          );
       final leaseFile = File(p.join(directory.path, stageLeaseFileName));
       leaseHandle = await _openLockMarker(leaseFile);
       await leaseHandle.lock(FileLock.exclusive);
@@ -1842,9 +1840,8 @@ class EngineInstallationRepository {
         // Older Windows installs persisted native separators in their marker.
         // Canonicalize those and current forward-slash paths before validation.
         final archiveStylePath = rawPath.replaceAll('\\', '/');
-        final path = ArchiveExtractor.validateArchivePath(
-          archiveStylePath,
-        ).replaceAll(p.separator, '/');
+        final path = ArchiveExtractor.validateArchivePath(archiveStylePath)
+            .replaceAll(p.separator, '/');
         if (path != archiveStylePath ||
             !ArchiveExtractor.isExecutableDependency(path) ||
             !paths.add(path.toLowerCase())) {

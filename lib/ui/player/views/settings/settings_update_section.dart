@@ -2,7 +2,7 @@ import 'dart:ffi' show Abi;
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_motion.dart';
 import '../../../core/app_theme.dart';
@@ -231,8 +231,7 @@ class AboutSettingsSection extends StatelessWidget {
               const _AboutTile(
                 icon: Icons.verified_user_outlined,
                 title: 'Open source & license',
-                subtitle:
-                    'MIT (App) · GPLv3 (Bundled libmpv & FFmpeg) · Built with Flutter',
+                subtitle: 'MIT (App) · GPLv3 (Bundled libmpv & FFmpeg) · Built with Flutter',
               ),
             ],
           ),

@@ -1288,7 +1288,11 @@ class MediaProbeServiceImpl implements MediaProbeService {
         _currentCacheBytes -= oldest.bytes;
         // Evict cache files asynchronously so pruning never stalls the UI
         // isolate with synchronous disk deletes.
-        unawaited(File(oldest.path).delete().catchError((Object _) => File(oldest.path)));
+        unawaited(
+          File(oldest.path)
+              .delete()
+              .catchError((Object _) => File(oldest.path)),
+        );
       }
     }
   }

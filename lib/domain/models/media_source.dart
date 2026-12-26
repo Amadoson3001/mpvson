@@ -139,7 +139,7 @@ abstract final class MediaSource {
   static final RegExp _trailingUrlPunctuation = RegExp(r'[.,;:!?)}\]]+$');
 
   static final RegExp _sensitiveHeaderPattern = RegExp(
-    r'\b(authorization|proxy-authorization|cookie|set-cookie)\s*:\s*(?:bearer\s+)?[^\r\n,;]+',
+    r'\b(authorization|proxy-authorization|cookie|set-cookie)[ \t]*:[^\r\n]*',
     caseSensitive: false,
   );
 
@@ -208,7 +208,7 @@ abstract final class MediaSource {
       if (index >= 0 && index < authorityEnd) authorityEnd = index;
     }
     final authority = remainder.substring(0, authorityEnd);
-    final userDelimiter = authority.indexOf('@');
+    final userDelimiter = authority.lastIndexOf('@');
     final hostPort = userDelimiter >= 0
         ? authority.substring(userDelimiter + 1)
         : authority;

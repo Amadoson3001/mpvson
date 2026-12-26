@@ -120,16 +120,18 @@ class DesktopIntegrationServiceImpl extends DesktopIntegrationService {
   }) async {
     _playbackStatus = status;
     try {
-      await mediaControlsChannel
-          .invokeMethod('updatePlaybackState', <String, Object?>{
-            'status': status.name,
-            'position': position.inMilliseconds,
-            'positionMs': position.inMilliseconds,
-            'duration': duration.inMilliseconds,
-            'durationMs': duration.inMilliseconds,
-            'playbackRate': playbackRate,
-            'rate': playbackRate,
-          });
+      await mediaControlsChannel.invokeMethod(
+        'updatePlaybackState',
+        <String, Object?>{
+          'status': status.name,
+          'position': position.inMilliseconds,
+          'positionMs': position.inMilliseconds,
+          'duration': duration.inMilliseconds,
+          'durationMs': duration.inMilliseconds,
+          'playbackRate': playbackRate,
+          'rate': playbackRate,
+        },
+      );
     } on MissingPluginException {
       // Platform channel not registered in test or unhandled platform.
     } on PlatformException {
@@ -144,18 +146,20 @@ class DesktopIntegrationServiceImpl extends DesktopIntegrationService {
   Future<void> updateMetadata(MediaMetadata metadata) async {
     _currentMetadata = metadata;
     try {
-      await mediaControlsChannel
-          .invokeMethod('updateMetadata', <String, Object?>{
-            'trackId': _currentTrackId,
-            'title': metadata.title,
-            'artist': metadata.artist ?? metadata.effectiveArtist,
-            'album': metadata.album ?? metadata.effectiveAlbum,
-            'albumArtist': metadata.albumArtist,
-            'artworkPath': metadata.artworkUri,
-            'artworkUri': metadata.artworkUri,
-            'duration': metadata.duration.inMilliseconds,
-            'durationMs': metadata.duration.inMilliseconds,
-          });
+      await mediaControlsChannel.invokeMethod(
+        'updateMetadata',
+        <String, Object?>{
+          'trackId': _currentTrackId,
+          'title': metadata.title,
+          'artist': metadata.artist ?? metadata.effectiveArtist,
+          'album': metadata.album ?? metadata.effectiveAlbum,
+          'albumArtist': metadata.albumArtist,
+          'artworkPath': metadata.artworkUri,
+          'artworkUri': metadata.artworkUri,
+          'duration': metadata.duration.inMilliseconds,
+          'durationMs': metadata.duration.inMilliseconds,
+        },
+      );
     } on MissingPluginException {
       // Platform channel not registered.
     } on PlatformException {
@@ -175,14 +179,16 @@ class DesktopIntegrationServiceImpl extends DesktopIntegrationService {
     bool canGoPrevious = true,
   }) async {
     try {
-      await mediaControlsChannel
-          .invokeMethod('updateCapabilities', <String, Object?>{
-            'canPlay': canPlay,
-            'canPause': canPause,
-            'canSeek': canSeek,
-            'canGoNext': canGoNext,
-            'canGoPrevious': canGoPrevious,
-          });
+      await mediaControlsChannel.invokeMethod(
+        'updateCapabilities',
+        <String, Object?>{
+          'canPlay': canPlay,
+          'canPause': canPause,
+          'canSeek': canSeek,
+          'canGoNext': canGoNext,
+          'canGoPrevious': canGoPrevious,
+        },
+      );
     } on MissingPluginException {
       // Platform channel not registered.
     } on PlatformException {
@@ -625,9 +631,8 @@ class DesktopIntegrationServiceImpl extends DesktopIntegrationService {
           origin: OpenOrigin.osActivation,
           timestamp: DateTime.now(),
         );
-        return (await _openRequestCoordinator.handleOpenRequest(
-              request,
-            )).status ==
+        return (await _openRequestCoordinator.handleOpenRequest(request))
+                .status ==
             OpenStatus.accepted;
       } else if (_controller != null) {
         await _controller!.openPaths(

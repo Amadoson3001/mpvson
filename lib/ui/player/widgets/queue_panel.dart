@@ -1,6 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 
@@ -260,9 +261,8 @@ class _QueuePanelState extends State<QueuePanel> {
                             color: context.palette.raisedSurface,
                             borderRadius: BorderRadius.circular(AppRadii.pill),
                             border: Border.all(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primary.withValues(alpha: 0.5),
+                              color: Theme.of(context).colorScheme.primary
+                                  .withValues(alpha: 0.5),
                             ),
                           ),
                           child: Text(
@@ -1282,9 +1282,8 @@ class _QueueEmpty extends StatelessWidget {
             Text(
               hasQueue ? 'No matches' : 'Queue is empty',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: context.palette.secondaryText,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: context.palette.secondaryText),
             ),
             if (hasQueue && onClearSearch != null) ...[
               const SizedBox(height: 4),

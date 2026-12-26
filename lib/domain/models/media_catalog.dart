@@ -1,4 +1,5 @@
 import 'package:path/path.dart' as p;
+
 import 'media_kind.dart';
 
 /// Authoritative media extension and MIME catalog for Mpvson.

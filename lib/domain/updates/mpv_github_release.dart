@@ -313,15 +313,13 @@ final class MpvGithubRelease {
     }
 
     candidates.sort((left, right) {
-      return SemanticVersion.parse(
-        left.version,
-      ).compareTo(SemanticVersion.parse(right.version));
+      return SemanticVersion.parse(left.version)
+          .compareTo(SemanticVersion.parse(right.version));
     });
     final candidate = candidates.last;
     if (candidates.length > 1 &&
-        SemanticVersion.parse(
-              candidates[candidates.length - 2].version,
-            ).compareTo(SemanticVersion.parse(candidate.version)) ==
+        SemanticVersion.parse(candidates[candidates.length - 2].version)
+                .compareTo(SemanticVersion.parse(candidate.version)) ==
             0) {
       throw const FormatException(
         'GitHub release contains ambiguous Windows libmpv build assets.',

@@ -8,9 +8,9 @@
 /// Releases may override [current] at build time via
 /// `--dart-define=MPVSON_APP_VERSION=<version>`.
 abstract final class AppVersion {
-  static const String pubspecVersion = '0.1.2+3';
-  static const String defaultSemantic = '0.1.2';
-  static const int buildNumber = 3;
+  static const String pubspecVersion = '0.1.3+4';
+  static const String defaultSemantic = '0.1.3';
+  static const int buildNumber = 4;
 
   static const String _override = String.fromEnvironment('MPVSON_APP_VERSION');
 

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../../../domain/models/media_source.dart';
@@ -478,7 +478,11 @@ MenuStyle _popupMenuStyle(BuildContext context) {
     240.0,
     680.0,
   );
-  return _menuPanelStyle(context, context.palette.surface, maxHeight: maxHeight);
+  return _menuPanelStyle(
+    context,
+    context.palette.surface,
+    maxHeight: maxHeight,
+  );
 }
 
 MenuStyle _submenuPopupMenuStyle(BuildContext context) {

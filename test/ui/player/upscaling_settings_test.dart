@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpvson/data/repositories/session_repository.dart';
 import 'package:mpvson/domain/models/gpu_adapter.dart';

@@ -35,12 +35,11 @@ enum EngineUpdatePlatform {
   }
 }
 
-typedef EngineSignatureVerifier =
-    Future<bool> Function({
-      required List<int> message,
-      required List<int> signature,
-      required List<int> publicKey,
-    });
+typedef EngineSignatureVerifier = Future<bool> Function({
+  required List<int> message,
+  required List<int> signature,
+  required List<int> publicKey,
+});
 
 /// Checks Windows libmpv builds and stages them for the next launch.
 /// Linux deliberately delegates engine updates to the distribution.

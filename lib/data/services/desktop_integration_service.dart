@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../../domain/models/media_metadata.dart';
 import 'windows_associations_core.dart';
 

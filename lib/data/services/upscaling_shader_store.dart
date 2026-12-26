@@ -24,12 +24,7 @@ enum UpscalingShaderId {
 /// Extracts bundled GLSL upscaling shaders to disk once so libmpv can load
 /// them via `glsl-shaders`.
 class UpscalingShaderStore {
-  UpscalingShaderStore({
-    AssetBundle? bundle,
-    Future<Directory> Function()? baseDirectoryProvider,
-  }) : _bundle = bundle, // ignore: prefer_initializing_formals
-       _baseDirectoryProvider =
-           baseDirectoryProvider; // ignore: prefer_initializing_formals
+  UpscalingShaderStore({this._bundle, this._baseDirectoryProvider});
 
   static const String _shaderSubdir = 'v3';
 
@@ -141,10 +136,7 @@ class UpscalingShaderStore {
     final base = _baseDirectoryProvider != null
         ? await _baseDirectoryProvider()
         : Directory(
-            p.join(
-              (await getApplicationSupportDirectory()).path,
-              'mpvson',
-            ),
+            p.join((await getApplicationSupportDirectory()).path, 'mpvson'),
           );
     return Directory(p.join(base.path, 'shaders', _shaderSubdir));
   }

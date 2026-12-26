@@ -2826,15 +2826,12 @@ Map<String, Map<String, Object?>> _getEnrichmentCheckpoints(
     }
     if (keys.isEmpty) continue;
     final placeholders = List<String>.filled(keys.length, '?').join(',');
-    final rows = db.select(
-      '''
+    final rows = db.select('''
       SELECT canonical_source, kind, duration_ms, file_size, modified_at,
              video_codec, video_width, video_height, video_fps, video_bitrate
       FROM media
       WHERE canonical_source IN ($placeholders)
-      ''',
-      keys,
-    );
+      ''', keys);
     for (final row in rows) {
       final canon = row['canonical_source'] as String;
       result[canon] = <String, Object?>{

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/media_entry.dart';
 import '../../../domain/models/player_hotkeys.dart';
@@ -21,8 +21,10 @@ import 'mini_player_overlay.dart';
 import 'player_loading_overlay.dart';
 import 'settings/floating_video_settings.dart';
 
-typedef PlayerVideoBuilder =
-    Widget Function(BuildContext context, PlayerController controller);
+typedef PlayerVideoBuilder = Widget Function(
+  BuildContext context,
+  PlayerController controller,
+);
 
 class PlayerStage extends StatelessWidget {
   const PlayerStage({

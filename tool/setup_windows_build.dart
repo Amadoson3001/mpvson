@@ -15,6 +15,7 @@ void main(List<String> args) {
     if (syncResult.stderr.toString().isNotEmpty) {
       stderr.write(syncResult.stderr);
     }
+    if (syncResult.exitCode != 0) exit(syncResult.exitCode);
   }
 
   stdout.writeln('Configuring Flutter plugin junctions for Windows...');
@@ -46,19 +47,21 @@ void main(List<String> args) {
     }
     final link = '${baseDir.path}\\$name';
 
-    final linkEntity = Directory(link);
-    if (linkEntity.existsSync()) {
-      try {
-        linkEntity.deleteSync(recursive: true);
-      } catch (_) {}
+    if (!Directory(target).existsSync()) {
+      throw FileSystemException('Missing plugin directory for $name', target);
     }
-
-    final result = Process.runSync('cmd', ['/c', 'mklink', '/J', link, target]);
-    if (result.exitCode == 0) {
-      stdout.writeln('  [OK] $name -> $target');
-    } else {
-      stderr.writeln('  [FAIL] $name: ${result.stderr}');
+    final junction = Link(link);
+    if (junction.existsSync()) {
+      if (Directory(link).existsSync() &&
+          Directory(link).resolveSymbolicLinksSync() ==
+              Directory(target).resolveSymbolicLinksSync()) {
+        continue;
+      }
+      junction.deleteSync();
     }
+    // Dart creates a junction on Windows. Never delete a real directory.
+    junction.createSync(target);
+    stdout.writeln('  [OK] $name -> $target');
   }
 
   stdout.writeln(
@@ -98,9 +101,9 @@ void _ensureEngineConfigured() {
       );
       if (selectionFile.existsSync()) {
         try {
-          final sel =
-              jsonDecode(selectionFile.readAsStringSync())
-                  as Map<String, dynamic>;
+          final sel = jsonDecode(
+            selectionFile.readAsStringSync(),
+          ) as Map<String, dynamic>;
           final active = sel['active'] as Map<String, dynamic>?;
           if (active != null) {
             final activeVersion = active['version'] as String?;

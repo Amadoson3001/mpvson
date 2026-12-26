@@ -18,9 +18,8 @@ Future<void> main() async {
       log.writeAsStringSync('${jsonEncode(data)}\n', mode: FileMode.append);
   try {
     final dll = '${dir.path}/libmpv-2.dll';
-    await const MethodChannel(
-      'mpvson/engine',
-    ).invokeMethod<void>('configure', dll);
+    await const MethodChannel('mpvson/engine')
+        .invokeMethod<void>('configure', dll);
     MediaKit.ensureInitialized(libmpv: dll);
     final service = MediaKitPlaybackService();
     final vc = service.videoController;

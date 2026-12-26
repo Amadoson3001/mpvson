@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+
 import '../../domain/models/media_catalog.dart';
 import '../../domain/models/media_source.dart';
 import '../../domain/models/open_request.dart';
@@ -11,8 +12,10 @@ import '../repositories/app_preferences_repository.dart';
 typedef OpenPreferenceDialogHandler =
     Future<OpenBehaviorPreference?> Function();
 
-typedef PlaybackCommandHandler =
-    Future<void> Function({required List<String> paths, required bool playNow});
+typedef PlaybackCommandHandler = Future<void> Function({
+  required List<String> paths,
+  required bool playNow,
+});
 
 /// Expands a folder into the playable media files it contains.
 typedef FolderExpander = Future<List<String>> Function(String folderPath);
@@ -240,9 +243,9 @@ class OpenRequestCoordinator {
       final current = pending.removeFirst();
       final List<FileSystemEntity> children;
       try {
-        children = await Directory(
-          current.path,
-        ).list(followLinks: false).toList();
+        children = await Directory(current.path)
+            .list(followLinks: false)
+            .toList();
       } on FileSystemException {
         continue;
       }

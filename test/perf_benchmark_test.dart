@@ -1,14 +1,12 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpvson/data/repositories/database/library_database.dart';
 import 'package:mpvson/data/services/pure_dart_media_parser.dart';
 import 'package:mpvson/domain/models/library_models.dart';
 import 'package:mpvson/domain/models/media_entry.dart';
-import 'package:mpvson/domain/models/media_kind.dart';
-import 'package:mpvson/domain/models/media_metadata.dart';
 import 'package:mpvson/domain/models/media_query.dart';
 import 'package:mpvson/ui/core/app_theme.dart';
 import 'package:mpvson/ui/player/playback_position_smoother.dart';
